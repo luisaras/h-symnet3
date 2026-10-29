@@ -69,4 +69,4 @@ init_heuristics = "start"
 # max: divide by max value found in dataset
 heuristic_normalization = "none"
 # number of times the successor state is sampled to compute the average sucessor heuristic
-heuristic_samples = 1
+heuristic_samples = 0

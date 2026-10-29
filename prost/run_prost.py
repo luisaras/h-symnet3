@@ -98,9 +98,9 @@ if __name__ == "__main__":
 					try:
 						future.result()
 					except Exception as exc:
-						logging.error(f"Task {i} generated an exception: {exc}")
+						print(f"Thread for inst {i} generated an exception: {exc}", file=sys.stderr)
 						traceback.print_exc()
-						sys.exit(1)
+						os._exit(1)
 		else: # Only one instance
 			run_new_server_single(worker_args[0])
 

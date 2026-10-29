@@ -21,7 +21,7 @@ class RDDLServer:
 		else:
 			cmd.append("-b")
 			cmd.append(self.benchmark)
-		print(cmd)
+		#print(cmd)
 		try:
 			self.proc = subprocess.Popen(cmd, 
 				stdout=subprocess.PIPE, 
@@ -51,7 +51,7 @@ class RDDLServer:
 
 	def __enter__(self):
 		if not self.start():
-			raise Exception("Couldn't connect to RDDLSim server.")
+			raise Exception(f"Couldn't start RDDLSim server in {self.benchmark}, port {self.port}")
 		return self
 
 	def __exit__(self, exc_type, exc, tb):

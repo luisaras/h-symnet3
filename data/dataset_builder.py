@@ -39,7 +39,7 @@ def create_dataset(domain, first_instance, last_instance, prost_log, save_folder
 				f.write(res+"\n")
 
 		f.close()
-	print("Built dataset for domain " + domain)
+	print(f"Built dataset for domain {domain}, instances {first_instance} to {last_instance}")
 
 if __name__ == '__main__':
 	parser = argparse.ArgumentParser()

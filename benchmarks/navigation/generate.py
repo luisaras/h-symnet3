@@ -61,6 +61,8 @@ def compute_P(w, h, t):
         # random goal/init cells
         goal = (rng.randint(1, w), rng.randint(1, h))
         init_pos = (rng.randint(1, w), rng.randint(1, h))
+        while init_pos == goal:
+            init_pos = (rng.randint(1, w), rng.randint(1, h))
     elif t == "ippc":
         # rddlsim generator probabilities
         safe_cols = range(1, w + 1)
@@ -278,12 +280,14 @@ def build_instances(instance_name, width, height, type, horizon):
     return rddl, ppddl_domain, ppddl_problem
 
 def validate_args(dataset, args):
-    return True
+    w = args[2]
+    h = args[3]
+    return int(w) * int(h) >= 2
 
 def create_instances(rddl_dir, instance_name, *args):
     rddl, ppddl_domain, ppddl_problem = build_instances(instance_name, *args)
     # File names
-    rddl_file = os.path.join(rddk_dir, instance_name + ".rddl")
+    rddl_file = os.path.join(rddl_dir, instance_name + ".rddl")
     ppddl_dir = rddl_dir.replace("rddl", "ppddl")
     ppddl_file = os.path.join(ppddl_dir, instance_name + ".ppddl")
     # Write RDDL

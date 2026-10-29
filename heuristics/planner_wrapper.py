@@ -123,10 +123,12 @@ class PlannerWrapper:
 			if n > 0:
 				values[i] = (values[i] - self.h_min[i]) / n 
 
-	def get_heuristics(self, state: list) -> list:
+	def get_heuristics(self, state: list, cache_only=False) -> list:
 		atoms = symnet2ssipp_state(state, self.instance_parser.num_to_state)
 		if atoms in self._cache:
 			return self._cache[atoms]
+		if cache_only:
+			return self.null_heuristics
 		if self.server is None:
 			if self.ppddl_file is None:
 				return self.null_heuristics

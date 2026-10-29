@@ -8,12 +8,19 @@ import matplotlib.pyplot as plt
 
 plt.rcParams.update({'svg.fonttype': 'none'})  # keep text as text in SVG
 
-METHODS = {"standard": "Baseline", "lmc-norm0": "LM-Cut", "lmc-norm1": "LM-Cut (norm)"}
-DOMAINS = {"navigation": "Navigation",
-	"navigation_ippc1": "Navigation (small)", 
-	"navigation_ippc2": "Navigation (medium)", 
-	"sysadmin": "SysAdmin",
-	"academic_advising": "Academic Advising"
+METHODS = {"standard": "Baseline", 
+	"lmc": "LM-Cut (state only)", 
+	"lmc-x1": "LM-Cut (N=1)",
+	"lmc-x5": "LM-Cut (N=5)",
+	#"lmc-norm0": "LM-Cut (H-norm)", 
+	#"lmc-norm1": "LM-Cut (norm)"
+}
+DOMAINS = {
+	"navigation_ippc1": "Nav (small)", 
+	"navigation_ippc2": "Nav (medium)", 
+	"navigation_det2": "Det Nav (medium)", 
+	#"sysadmin": "SysAdmin",
+	#"academic_advising": "Academic Advising"
 }
 
 FOLDER_TEMPLATE = "{domain}_{method}"
@@ -53,6 +60,9 @@ def read_data(root, ckpt, domain):
 	min_loss = float("inf")
 	for method in METHODS.keys():
 		folder = os.path.join(root, FOLDER_TEMPLATE.format(domain=domain, method=method), 'checkpoints')
+		if not os.path.exists(folder):
+			print(f"Method not tested for domain {domain}: {method}")
+			continue
 		episodes = []
 		losses = []
 		for i in range(1, ckpt+1):
@@ -65,11 +75,17 @@ def read_data(root, ckpt, domain):
 			losses.append(df_losses_i)
 		df_episodes = pd.concat(episodes).sort_values("epoch")
 		df_losses = pd.concat(losses).sort_values("epoch")
-		method_dfs[method] = (df_episodes, df_losses)
 		max_reward = max(max_reward, df_episodes["reward"].max())
 		min_reward = min(min_reward, df_episodes["reward"].min())
 		max_loss = max(max_loss, df_losses["loss"].max())
 		min_loss = min(min_loss, df_losses["loss"].min())
+		val_results = os.path.join(root, FOLDER_TEMPLATE.format(domain=domain, method=method), 'results.csv')
+		if os.path.exists(folder):
+			df_val = pd.read_csv(val_results, delimiter=",")
+		else:
+			print(f"Need to eval: " + val_results)
+			df_val = None
+		method_dfs[method] = (df_episodes, df_losses, df_val)
 	return method_dfs, (min_reward, max_reward, min_loss, max_loss)
 
 
@@ -77,7 +93,7 @@ def generate_all_plots(root: str, out_dir: str, ckpt: int, domain: str, ext: str
 	method_dfs, ylims = read_data(root, ckpt, domain)
 	df_avg_episodes_all = []
 	methods = []
-	for (method, (df_episodes, df_losses)) in method_dfs.items():
+	for (method, (df_episodes, df_losses, df_val)) in method_dfs.items():
 		df_avg_episodes = df_episodes.groupby("epoch").mean().reset_index()
 		df_avg_losses = df_losses.groupby("epoch").mean().reset_index()
 
@@ -96,12 +112,18 @@ def generate_all_plots(root: str, out_dir: str, ckpt: int, domain: str, ext: str
 		# Average eval time
 		eval_time = float(df_avg_episodes["time"].iloc[-1])
 
+		val_result = "-"
+		if df_val is not None:
+			val_result = df_val["Mean Rewards"].mean()
+			print(val_result)
+
 		methods.append({
 			'method': method,
 			'best_avg_reward': best_avg_reward,
 			'converged_epoch': conv_epoch,
 			'train_time': train_time,
-			'eval_time': eval_time
+			'eval_time': eval_time,
+			'val_result': val_result
 		})
 
 	plot_combined_learning_curve(out_dir, df_avg_episodes_all, domain, ext, ylims)

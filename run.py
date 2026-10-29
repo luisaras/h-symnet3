@@ -29,14 +29,14 @@ def parse_arguments():
 	parser.add_argument("-f", "--heuristics", help="heuristic features (lmc, hadd, hmax)",
 		nargs="*", default=[])
 	parser.add_argument("-n", "--n_samples", help="number of successor state samples",
-		type=int, default=1)
+		type=int, default=0)
 	parser.add_argument("-s", "--setting",  help='"debug": for quick sanity tests (uses debug instances)\n' +
 												 '"local": for local tests (uses fewer instances)' +
 												 '"lr": long-range instances' +
 												 '"ippc": ippc instances' +
 												 '"det": deterministic instances',
 		default="ippc3",
-		choices=["debug", "ippc1", "ippc2", "ippc3", "det", "lr", "extra"])
+		choices=["debug", "ippc1", "ippc2", "ippc3", "det2", "det3", "lr", "extra"])
 	parser.add_argument("-l", "--local", help="",
 		action="store_true")
 	parser.add_argument("--lr",          help="for long-range tests",
@@ -118,7 +118,9 @@ def get_setting_instances(setting):
 		return (1, 201, 211, 251)
 	elif setting == "lr":
 		return (1001, 2001, 2101, 2301)
-	elif setting == "det":
+	elif setting == "det2":
+		return (255, 285, 295, 305)
+	elif setting == "det3":
 		return (255, 455, 465, 505)
 	else:
 		raise Exception("setting not defined: " + str(setting))
@@ -132,7 +134,7 @@ if __name__ == "__main__":
 	train_instances = f"range({i[0]}, {i[1]})"
 	val_instances = f"range({i[1]}, {i[2]})"
 	test_instances = f"range({i[2]}, {i[3]})"
-	if args.n_samples > 1:
+	if args.n_samples >= 1:
 		args.model += "-x" + str(args.n_samples)
 
 	with open(os.path.join("multi_train", "temp_config.py"), "w") as file:

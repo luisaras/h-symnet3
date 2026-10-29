@@ -40,30 +40,30 @@ def generate_dot(instance, rddl, out_file):
 	finally:
 		if os.path.exists(dbn_file):
 			shutil.move(dbn_file, out_file)
-			print(f"{instance}.dot generated.")
+			print(f"{instance}.dot generated.", flush=True)
 			return True
 		elif result.returncode == 0:
-			print(f"PROBLEM generating DBN {instance}.dot!")
-			print(result.stdout)
+			print(f"PROBLEM generating DBN {instance}.dot!", flush=True)
+			print(result.stdout, flush=True)
 		else:
-			print(f"ERROR generating DBN {instance}.dot!")
-			print(result.stderr)
+			print(f"ERROR generating DBN {instance}.dot!", flush=True)
+			print(result.stderr, flush=True)
 			return False
 
 def parse_rddl(instance, rddls, temp_folder, out_file):
-	print(f"Starting rddl-parser for {instance}...")
+	print(f"Starting rddl-parser for {instance}...", flush=True)
 	cmd = ["./prost/rddl-parser"] + rddls + [temp_folder]
 	try:
 		result = subprocess.run(cmd, capture_output=True, text=True)
 		if os.path.exists(f"{temp_folder}/{instance}"):
 			shutil.move(f"{temp_folder}/{instance}", out_file)
-			print(f"{out_file} generated.")
+			print(f"{out_file} generated.", flush=True)
 		else:
-			print(F"PROBLEM parsing {instance}!")
-			print(e.stdout)
+			print(F"PROBLEM parsing {instance}!", flush=True)
+			print(e.stdout, flush=True)
 	except subprocess.CalledProcessError as e:
-		print(F"ERROR parsing {instance}!")
-		print(e.stderr)
+		print(F"ERROR parsing {instance}!", flush=True)
+		print(e.stderr, flush=True)
 
 
 def parse_instance(domain, i, skip=False):
@@ -78,7 +78,7 @@ def parse_instance(domain, i, skip=False):
 	if not skip or not os.path.exists(instance_dbn):
 		os.makedirs(temp_folder, exist_ok=True)
 		os.makedirs(domain_folder + "/dbn", exist_ok=True)
-		print(f"Generating .dot file for {instance}...")
+		print(f"Generating .dot file for {instance}...", flush=True)
 		temp_rddl = temp_folder + "/temp.rddl"
 		copy_files_into([instance_rddl, domain_rddl], temp_rddl)
 		generate_dot(instance, temp_rddl, instance_dbn)

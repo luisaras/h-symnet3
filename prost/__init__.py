@@ -11,7 +11,7 @@ def check_files(domain, instances, log): # True if they all exist
 	return True
 
 def run_new_server(args, cwd=None):
-	if args.skip and check_files(args.domain, args.instances):
+	if args.skip and check_files(args.domain, args.instances, args.log):
 		return
 	print(f"Running server in {args.domain_folder}, port {args.port}")
 	server = RDDLServer(args.prost_folder, args.domain_folder, args.rounds, args.port)

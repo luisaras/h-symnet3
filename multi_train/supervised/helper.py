@@ -129,7 +129,7 @@ def get_model_dir(config_file, create=False):
 		write_content(log_file, log_header)
 	else:
 		if not os.path.exists(checkpoint_dir):
-			print("Incorrect checkpoint_dir :\n" + checkpoint_dir)
+			print("Model does not exist: " + checkpoint_dir)
 			exit(-1)
 	return model_dir, checkpoint_dir, log_file
 

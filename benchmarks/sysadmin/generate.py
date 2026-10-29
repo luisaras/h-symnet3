@@ -280,7 +280,7 @@ def validate_args(dataset, args):
 def create_instances(rddl_dir, instance_name, *args):
     rddl, ppddl_domain, ppddl_problem = build_instances(instance_name, *args)
     # File names
-    rddl_file = os.path.join(rddk_dir, instance_name + ".rddl")
+    rddl_file = os.path.join(rddl_dir, instance_name + ".rddl")
     ppddl_dir = rddl_dir.replace("rddl", "ppddl")
     ppddl_file = os.path.join(ppddl_dir, instance_name + ".ppddl")
     # Write RDDL

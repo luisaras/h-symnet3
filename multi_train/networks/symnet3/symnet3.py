@@ -162,9 +162,9 @@ class SymNet3(tf.keras.Model):
             arg_nodes = action_details[i][2] # Parameter nodes
 
             global_embed = global_features
-            h = env_wrapper.get_successor_heuristic_input(states, i)
-            if h is not None:
-                global_embed = tf.concat([global_embed, h], axis=-1)
+            succ = env_wrapper.get_successor_input(states, i)
+            if succ is not None:
+                global_embed = tf.concat([global_embed, succ], axis=-1)
 
             arg_node_embed = global_embed
             if len(arg_nodes) == 0:  # Unparametrized action

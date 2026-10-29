@@ -28,17 +28,13 @@ class EnvInstanceWrapper(Wrapper):
 		self.num_action_nodes = env.get_num_action_nodes()
 		# Adjacency matrices
 		self.adjacency_mats = []
-		for adj_list in env.instance_parser.adjacency_lists: # One list per layer
+		for i, adj_list in enumerate(env.instance_parser.adjacency_lists): # One list per layer
 			num_nodes = len(adj_list)
 			edges = []
-			for node, neighbors in adj_list.items():
-				for dst_node in neighbors:
-					edges.append([dst_node, node]) # Transposed
-			edges = tf.constant(edges, dtype=tf.int64)
-			n_edges = tf.shape(edges)[0]
-			matrix_shape = tf.constant([num_nodes, num_nodes], dtype=tf.int64)
-			values = tf.ones([n_edges], dtype=tf.double) # values should be tf.float32 for sparse
-			adj_mat = tf.scatter_nd(edges, values, matrix_shape)
+			for dependency, affected_nodes in adj_list.items():
+				for node in affected_nodes:
+					edges.append([node, dependency]) # Transposed
+			adj_mat = create_adj_mat(num_nodes, edges, i)
 			#adj_mat = tf.SparseTensor(indices=edges, values=values, dense_shape=matrix_shape)
 			# (Optional) Reorder the sparse tensor to ensure it is optimized for computations
 			#adj_mat = tf.sparse.reorder(adj_mat)
@@ -109,12 +105,12 @@ class EnvInstanceWrapper(Wrapper):
 			return tf.convert_to_tensor(features, dtype=tf.double)
 		return tf.stack(list(map(state2tensor, states)))
 
-	def get_successor_heuristic_input(self, states, action_var) -> tf.Tensor:
-		if self.planner_wrapper is None:
+	def get_successor_input(self, states, action_var) -> tf.Tensor:
+		if self.planner_wrapper is None or self.heuristic_samples == 0:
 			return None
 		def state2samples(state): # n_samples X n_heuristics 
-			return [self.planner_wrapper.get_heuristics(self.env.sample_step(state, action_var)[0])
-						for i in range(self.heuristic_samples)]
+			succ = [self.env.sample_step(state, action_var)[0] for i in range(self.heuristic_samples)]
+			return [self.planner_wrapper.get_heuristics(s) for s in succ]
 		# batch_size X n_samples X n_heuristics 
 		features = tf.convert_to_tensor(list(map(state2samples, states)), dtype=tf.double)
 		# batch_size X n_heuristics 
@@ -220,9 +216,21 @@ class EnvInstanceWrapper(Wrapper):
 		if self.planner_wrapper is not None:
 			self.planner_wrapper.close()
 
-@tf.function
+#@tf.function
 def prune_probs(probs, mask, axis=0):
 	probs *= mask
 	total_prob = tf.reduce_sum(probs, axis=axis, keepdims=True)
 	safe_total = tf.clip_by_value(total_prob, clip_value_min=1e-9, clip_value_max=tf.double.max)
 	return probs / safe_total
+
+#@tf.function
+def create_adj_mat(n_nodes, edges, n_layer):
+	edges = tf.constant(edges, dtype=tf.int64)
+	n_edges = tf.shape(edges)[0]
+	matrix_shape = tf.constant([n_nodes, n_nodes], dtype=tf.int64)
+	if n_edges > 0:
+		values = tf.ones([n_edges], dtype=tf.double) # values should be tf.float32 for sparse
+		return tf.scatter_nd(indices=edges, updates=values, shape=matrix_shape)
+	else:
+		print("NO EDGES ON LAYER " + str(n_layer))
+		return tf.zeros(matrix_shape, dtype=tf.double)
