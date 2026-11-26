@@ -92,7 +92,6 @@ def preprocess_rddl(first_inst, last_inst, domains, skip=False, verbose=False):
 
 
 def generate_trajectories(first_inst, last_inst, domains, skip=False, verbose=False):
-	os.makedirs("data/datasets", exist_ok=True)
 	os.makedirs("data/logs", exist_ok=True)
 	cmd = ["python3", "-u", "prost/run_prost.py"] + domains
 	cmd += ["-i", str(first_inst), str(last_inst)]
@@ -108,6 +107,7 @@ def build_datasets(first_inst, last_inst, domains):
 	for d in domains:
 		prost_log = "data/logs/" + d
 		save_folder = "data/datasets/" + d
+		os.makedirs(save_folder, exist_ok=True)
 		create_dataset(d, first_inst, last_inst, prost_log, save_folder)
 
 

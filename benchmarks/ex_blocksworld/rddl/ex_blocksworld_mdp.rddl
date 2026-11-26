@@ -30,9 +30,15 @@ domain ex_blocksworld_mdp {
         detonated-on-table(block)        : { state-fluent, bool, default = false };
         // block ?b1 detonated when placed on ?b2 (this destroyed ?b2)
         detonated-on-block(block, block) : { state-fluent, bool, default = false };
+
+        // Hack for parsers that don't recognize the "termination" keyword
+        termination : {state-fluent, bool, default = false};
+        
     };
 
     cpfs {
+
+        termination' = ~(exists_{?b1 : block, ?b2 : block} [ GOAL-ON(?b1, ?b2) ^ ~on(?b1, ?b2) ]);
 
         on'(?b1, ?b2) =
             if ( (put-on-block(?b1, ?b2) ^ holding(?b1) ^ clear(?b2) ^ ~(exists_{?y : block} [ detonated-on-block(?y, ?b2) ]) ^ (?b1 ~= ?b2)) )
@@ -90,5 +96,5 @@ domain ex_blocksworld_mdp {
                  else false;
     };
 
-    reward = sum_{?b1 : block, ?b2 : block} [ GOAL-ON(?b1, ?b2) ^ on(?b1, ?b2) ];
+    reward = -(exists_{?b1 : block, ?b2 : block} [ GOAL-ON(?b1, ?b2) ^ ~on(?b1, ?b2) ]);
 }
