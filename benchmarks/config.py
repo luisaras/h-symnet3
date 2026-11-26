@@ -1,5 +1,51 @@
 from functools import reduce
 
+ex_blocksworld = {
+    'ex_blocksworld-train': [
+        {'param_name': 'output-dir', 'type': str},
+        {'param_name': 'instance-name', 'type': str},
+        {'param_name': 'n_blocks', 'type': int, 'min': 3, 'max': 7},
+        {'param_name': 'horizon', 'type': int, 'min': 40, 'max': 40},
+        {'param_name': 'discount', 'type': float, 'min': 1.0, 'max': 1.0},
+    ],
+    'ex_blocksworld-val': [
+        {'param_name': 'output-dir', 'type': str},
+        {'param_name': 'instance-name', 'type': str},
+        {'param_name': 'n_blocks', 'type': int, 'min': 8, 'max': 10},
+        {'param_name': 'horizon', 'type': int, 'min': 80, 'max': 80},
+    ],
+    'ex_blocksworld-test': [
+        {'param_name': 'output-dir', 'type': str},
+        {'param_name': 'instance-name', 'type': str},
+        {'param_name': 'n_blocks', 'type': int, 'min': 10, 'max': 13},
+        {'param_name': 'horizon', 'type': int, 'min': 120, 'max': 120},
+    ],
+    'ex_blocksworld-debug1': [
+        {'param_name': 'output-dir', 'type': str},
+        {'param_name': 'instance-name', 'type': str},
+        {'param_name': 'n_blocks', 'type': int, 'min': 2, 'max': 2},
+        {'param_name': 'horizon', 'type': int, 'min': 10, 'max': 10},
+    ],
+    'ex_blocksworld-debug2': [
+        {'param_name': 'output-dir', 'type': str},
+        {'param_name': 'instance-name', 'type': str},
+        {'param_name': 'n_blocks', 'type': int, 'min': 3, 'max': 3},
+        {'param_name': 'horizon', 'type': int, 'min': 10, 'max': 10},
+    ],
+    'ex_blocksworld-debug3': [
+        {'param_name': 'output-dir', 'type': str},
+        {'param_name': 'instance-name', 'type': str},
+        {'param_name': 'n_blocks', 'type': int, 'min': 3, 'max': 3},
+        {'param_name': 'horizon', 'type': int, 'min': 10, 'max': 10},
+    ],
+    'ex_blocksworld-debug4': [
+        {'param_name': 'output-dir', 'type': str},
+        {'param_name': 'instance-name', 'type': str},
+        {'param_name': 'n_blocks', 'type': int, 'min': 4, 'max': 4},
+        {'param_name': 'horizon', 'type': int, 'min': 10, 'max': 10},
+    ],
+}
+
 academic_advising = {
     'academic_advising-ippc-train': [ 
         {'param_name': 'output-dir', 'type': str},
@@ -690,4 +736,4 @@ others = {
     ]
 }
 
-script_args = reduce(lambda x, y: x | y, [academic_advising, pizza_delivery, recon, navigation, sysadmin, wall, others])
+script_args = reduce(lambda x, y: x | y, [ex_blocksworld, academic_advising, pizza_delivery, recon, navigation, sysadmin, wall, others])

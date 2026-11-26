@@ -9,7 +9,6 @@ if parent_dir_path not in sys.path:
 
 from multi_train.supervised import *
 
-
 def test(model_dir, ckpt_dir):
     import tensorflow as tf
     tf.compat.v1.logging.set_verbosity(tf.compat.v1.logging.ERROR)
@@ -20,7 +19,7 @@ def test(model_dir, ckpt_dir):
     num_episodes = my_config.num_testing_episodes
 
     all_args = {instance: (ckpt_dir, instance, num_episodes, i) for i, instance in enumerate(test_instances)}
-    results_all_instances = evaluate_all(all_args)
+    results_all_instances = TestEvaluator(my_config.num_threads).evaluate_all(all_args)
 
     csv_file = os.path.abspath(os.path.join(model_dir, "results.csv"))
     with open(csv_file, 'a', newline='') as file:

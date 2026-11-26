@@ -1,0 +1,94 @@
+domain ex_blocksworld_mdp {
+
+    requirements = {
+        reward-deterministic
+    };
+
+    types {
+        block : object;
+    };
+
+    pvariables {
+
+        // goal configuration (set in the non-fluents block of the instance)
+        GOAL-ON(block, block) : { non-fluent, bool, default = false };
+
+        // actions (instance sets max-nondef-actions = 1)
+        pick-up(block, block)      : { action-fluent, bool, default = false };
+        pick-up-from-table(block)  : { action-fluent, bool, default = false };
+        put-down(block)            : { action-fluent, bool, default = false };
+        put-on-block(block, block) : { action-fluent, bool, default = false };
+
+        // state
+        on(block, block)     : { state-fluent, bool, default = false };
+        on-table(block)      : { state-fluent, bool, default = false };
+        clear(block)         : { state-fluent, bool, default = false };
+        holding(block)       : { state-fluent, bool, default = false };
+        emptyhand            : { state-fluent, bool, default = true  };
+
+        // block ?b detonated when put down on the table (this destroyed the table)
+        detonated-on-table(block)        : { state-fluent, bool, default = false };
+        // block ?b1 detonated when placed on ?b2 (this destroyed ?b2)
+        detonated-on-block(block, block) : { state-fluent, bool, default = false };
+    };
+
+    cpfs {
+
+        on'(?b1, ?b2) =
+            if ( (put-on-block(?b1, ?b2) ^ holding(?b1) ^ clear(?b2) ^ ~(exists_{?y : block} [ detonated-on-block(?y, ?b2) ]) ^ (?b1 ~= ?b2)) )
+            then true
+            else if ( (pick-up(?b1, ?b2) ^ emptyhand ^ clear(?b1) ^ on(?b1, ?b2) ^ ~(exists_{?y : block} [ detonated-on-block(?y, ?b1) ])) )
+                 then false
+                 else on(?b1, ?b2);
+
+        on-table'(?b) =
+            if ( (put-down(?b) ^ holding(?b) ^ ~(exists_{?y : block} [ detonated-on-table(?y) ])) )
+            then true
+            else if ( (pick-up-from-table(?b) ^ emptyhand ^ clear(?b) ^ on-table(?b) ^ ~(exists_{?y : block} [ detonated-on-block(?y, ?b) ])) )
+                 then false
+                 else on-table(?b);
+
+        clear'(?b) =
+            if ( exists_{?b1 : block} [ (pick-up(?b1, ?b) ^ emptyhand ^ clear(?b1) ^ on(?b1, ?b) ^ ~(exists_{?y : block} [ detonated-on-block(?y, ?b1) ])) ] )
+            then true
+            else if ( exists_{?b1 : block} [ (put-on-block(?b1, ?b) ^ holding(?b1) ^ clear(?b) ^ ~(exists_{?y : block} [ detonated-on-block(?y, ?b) ]) ^ (?b1 ~= ?b)) ] )
+                 then false
+                 else clear(?b);
+
+        holding'(?b) =
+            if ( (exists_{?b2 : block} [ (pick-up(?b, ?b2) ^ emptyhand ^ clear(?b) ^ on(?b, ?b2) ^ ~(exists_{?y : block} [ detonated-on-block(?y, ?b) ])) ]) | (pick-up-from-table(?b) ^ emptyhand ^ clear(?b) ^ on-table(?b) ^ ~(exists_{?y : block} [ detonated-on-block(?y, ?b) ])) )
+            then true
+            else if ( (put-down(?b) ^ holding(?b) ^ ~(exists_{?y : block} [ detonated-on-table(?y) ])) | (exists_{?b2 : block} [ (put-on-block(?b, ?b2) ^ holding(?b) ^ clear(?b2) ^ ~(exists_{?y : block} [ detonated-on-block(?y, ?b2) ]) ^ (?b ~= ?b2)) ]) )
+                 then false
+                 else holding(?b);
+
+        emptyhand' =
+            if ( (exists_{?b1 : block, ?b2 : block} [ (pick-up(?b1, ?b2) ^ emptyhand ^ clear(?b1) ^ on(?b1, ?b2) ^ ~(exists_{?y : block} [ detonated-on-block(?y, ?b1) ])) ])
+                 | (exists_{?b : block} [ (pick-up-from-table(?b) ^ emptyhand ^ clear(?b) ^ on-table(?b) ^ ~(exists_{?y : block} [ detonated-on-block(?y, ?b) ])) ]) )
+            then false
+            else if ( (exists_{?b : block} [ (put-down(?b) ^ holding(?b) ^ ~(exists_{?y : block} [ detonated-on-table(?y) ])) ])
+                      | (exists_{?b1 : block, ?b2 : block} [ (put-on-block(?b1, ?b2) ^ holding(?b1) ^ clear(?b2) ^ ~(exists_{?y : block} [ detonated-on-block(?y, ?b2) ]) ^ (?b1 ~= ?b2)) ]) )
+                 then true
+                 else emptyhand;
+
+        // put-down: w.p. 2/5, if ?b has not detonated yet, it detonates
+        // (and thereby destroys the table). Once true, stays true.
+        detonated-on-table'(?b) =
+            if ( detonated-on-table(?b) )
+            then true
+            else if ( (put-down(?b) ^ holding(?b) ^ ~(exists_{?y : block} [ detonated-on-table(?y) ])) ^ (~detonated-on-table(?b) ^ ~(exists_{?y : block} [ detonated-on-block(?b, ?y) ])) )
+                 then Bernoulli(0.4)
+                 else false;
+
+        // put-on-block: w.p. 1/10, if ?b1 has not detonated yet, it detonates
+        // (and thereby destroys ?b2). Once true, stays true.
+        detonated-on-block'(?b1, ?b2) =
+            if ( detonated-on-block(?b1, ?b2) )
+            then true
+            else if ( (put-on-block(?b1, ?b2) ^ holding(?b1) ^ clear(?b2) ^ ~(exists_{?y : block} [ detonated-on-block(?y, ?b2) ]) ^ (?b1 ~= ?b2)) ^ (~detonated-on-table(?b1) ^ ~(exists_{?y : block} [ detonated-on-block(?b1, ?y) ])) )
+                 then Bernoulli(0.1)
+                 else false;
+    };
+
+    reward = sum_{?b1 : block, ?b2 : block} [ GOAL-ON(?b1, ?b2) ^ on(?b1, ?b2) ];
+}

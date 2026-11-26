@@ -31,11 +31,11 @@ def parse_arguments():
 	parser.add_argument("-n", "--n_samples", help="number of successor state samples",
 		type=int, default=0)
 	parser.add_argument("-s", "--setting",  help='"debug": for quick sanity tests (uses debug instances)\n' +
-												 '"local": for local tests (uses fewer instances)' +
-												 '"lr": long-range instances' +
-												 '"ippc": ippc instances' +
-												 '"det": deterministic instances',
-		default="ippc3",
+												 '"local": for local tests (uses fewer instances)\n' +
+												 '"lr": long-range instances\n' +
+												 '"ippc": ippc instances\n' +
+												 '"det": deterministic instances\n',
+		default="ippc2",
 		choices=["debug", "ippc1", "ippc2", "ippc3", "det2", "det3", "lr", "extra"])
 	parser.add_argument("-l", "--local", help="",
 		action="store_true")

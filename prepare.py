@@ -12,7 +12,7 @@ from data.dataset_builder import create_dataset
 IPPC=["academic_advising_ippc", "crossing_traffic", "game_of_life", "navigation", "skill_teaching", "sysadmin", "tamarisk", "traffic", "wildfire"]
 LR=["academic_advising_chain", "academic_advising", "pizza_delivery", "pizza_delivery_grid", "pizza_delivery_windy", "wall", "stochastic_navigation", "stochastic_wall corridor"]
 EXTRA=["recon", "triangle_tireworld", "elevators"]
-TEST=["navigation", "academic_advising", "exploding_blocks"]
+TEST=["navigation", "academic_advising", "ex_blocksworld"]
 DET=["navigation"]
 
 def parse_arguments():
@@ -116,7 +116,7 @@ def precompute_heuristics(first_inst, last_inst, domains, skip=False, verbose=Fa
 		save_folder = os.path.join("data", "heuristics", d)
 		os.makedirs("data/heuristics/" + d, exist_ok=True)
 		print("Computing heuristics for " + d + "...")
-		cmd = ["python3", "-u", "heuristics/compute_heuristics.py", d, ""]
+		cmd = ["python3", "-u", "heuristics/compute_heuristics.py", d, "", "-a", "-f", "lmca"]
 		for i in range(first_inst, last_inst+1):
 			if skip and os.path.exists(os.path.join(save_folder, f"{i}.csv")):
 				print(f"Skipped instance {i}")

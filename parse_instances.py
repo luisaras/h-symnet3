@@ -60,7 +60,8 @@ def parse_rddl(instance, rddls, temp_folder, out_file):
 			print(f"{out_file} generated.", flush=True)
 		else:
 			print(F"PROBLEM parsing {instance}!", flush=True)
-			print(e.stdout, flush=True)
+			print(result.stdout, flush=True)
+			print(result.stderr, flush=True)
 	except subprocess.CalledProcessError as e:
 		print(F"ERROR parsing {instance}!", flush=True)
 		print(e.stderr, flush=True)

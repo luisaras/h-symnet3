@@ -3,17 +3,17 @@ import numpy as np
 import tensorflow as tf
 import networkx as nx
 
-from gymnasium import Wrapper
+from multi_train.envs import InstanceEnv
 
-class EnvInstanceWrapper(Wrapper):
-	def __init__(self, env, planner_wrapper=None, repeat_graph_nf=True, use_type_encoding=True, heuristic_samples=1, prune_actions=False):
-		super(EnvInstanceWrapper, self).__init__(env)
-		self.use_type_encoding = use_type_encoding
+class GraphEnv(InstanceEnv):
+	def __init__(self, simulator, graph, planner_wrapper=None, 
+			repeat_graph_nf=True, use_type_encoding=True, heuristic_samples=1, prune_actions=False):
+		super().__init__(simulator, graph)
 		self.heuristic_samples = heuristic_samples
 		self.prune_actions = prune_actions
 		# Nonfluents
-		nf_features = tf.convert_to_tensor(env.instance_parser.nf_features, dtype=tf.double) # 2D array
-		graph_nf = tf.convert_to_tensor(env.instance_parser.unpara_nf_values, dtype=tf.double) # 1D array
+		nf_features = tf.convert_to_tensor(graph.nf_features, dtype=tf.double) # 2D array
+		graph_nf = tf.convert_to_tensor(graph.unpara_nf_values, dtype=tf.double) # 1D array
 		if repeat_graph_nf:
 			num_samples = tf.shape(nf_features)[0]
 			# Add non-fluent values again due to adding new nodes.
@@ -23,12 +23,12 @@ class EnvInstanceWrapper(Wrapper):
 			self.graph_nf_features = None
 		else:
 			self.nf_features = nf_features
-			self.graph_nf_features = env.instance_parser.unpara_nf_valuess
+			self.graph_nf_features = graph.unpara_nf_valuess
 		# Action data
-		self.num_action_nodes = env.get_num_action_nodes()
+		self.num_action_nodes = self.get_num_action_nodes()
 		# Adjacency matrices
 		self.adjacency_mats = []
-		for i, adj_list in enumerate(env.instance_parser.adjacency_lists): # One list per layer
+		for i, adj_list in enumerate(graph.adjacency_lists): # One list per layer
 			num_nodes = len(adj_list)
 			edges = []
 			for dependency, affected_nodes in adj_list.items():
@@ -41,12 +41,17 @@ class EnvInstanceWrapper(Wrapper):
 			self.adjacency_mats.append(adj_mat)
 		# Type features
 		if use_type_encoding:
-			self.type_features = tf.convert_to_tensor(env.instance_parser.type_encoding, dtype=tf.double)
+			self.type_features = tf.convert_to_tensor(graph.type_encoding, dtype=tf.double)
 		# For heuristics
 		self.planner_wrapper = planner_wrapper
 
 		self._cache_distances = None
 		self._cache_masks = None
+
+	def close(self):
+		self.sim.close()
+		if self.planner_wrapper is not None:
+			self.planner_wrapper.close()
 
     #def get_node_feature_dim(self):
 		#state, _ = self.envs[0].reset()
@@ -55,8 +60,8 @@ class EnvInstanceWrapper(Wrapper):
 
 	def get_distance_mask(self):
 		if self._cache_masks is None:
-			n = len(self.env.instance_parser.node_dict)
-			m = len(self.env.instance_parser.fluent_nodes)
+			n = len(self.instance_parser.node_dict)
+			m = len(self.instance_parser.fluent_nodes)
 			mask = np.eye(n)
 			mask += np.pad(np.ones((m, m)), ((0, n-m), (0, n-m)))
 			mask = np.clip(mask, 0, 1)
@@ -66,9 +71,9 @@ class EnvInstanceWrapper(Wrapper):
 	def get_distance_mat(self, batch_size, dbn_distance=True) -> tf.Tensor:
 		if self._cache_distances is None:
 			# Compute shortest distance on the first adjacency
-			graph = nx.from_dict_of_lists(self.env.instance_parser.adjacency_lists[0], create_using=nx.DiGraph)
+			graph = nx.from_dict_of_lists(self.instance_parser.adjacency_lists[0], create_using=nx.DiGraph)
 			distance_dict = dict(nx.all_pairs_shortest_path_length(graph))
-			num_nodes = self.env.get_num_nodes()
+			num_nodes = self.get_num_nodes()
 			distance_mat = np.zeros((1, num_nodes, num_nodes))
 			for i in range(distance_mat.shape[1]):
 				for j in range(distance_mat.shape[2]):
@@ -87,7 +92,7 @@ class EnvInstanceWrapper(Wrapper):
 
 	def get_processed_input(self, states) -> tf.Tensor:
 		def state2tensor(state):
-			features = self.env.instance_parser.get_fluent_features(state)
+			features = self.instance_parser.get_fluent_features(state)
 			tensors = [tf.convert_to_tensor(features, dtype=tf.double), self.nf_features]
 			if self.type_features is not None:
 				tensors.append(self.type_features)
@@ -96,71 +101,68 @@ class EnvInstanceWrapper(Wrapper):
 
 	def get_processed_graph_input(self, states) -> tf.Tensor:
 		def state2tensor(state):
-			features = self.env.instance_parser.get_graph_fluent_features(state)
+			features = self.instance_parser.get_graph_fluent_features(state)
 			if self.graph_nf_features is not None:
 				features.extend(self.graph_nf_features)
 			if self.planner_wrapper is not None:
-				h = self.planner_wrapper.get_heuristics(state)
+				h = self.planner_wrapper.get_state_heuristics(state)
 				features.extend(h)
 			return tf.convert_to_tensor(features, dtype=tf.double)
 		return tf.stack(list(map(state2tensor, states)))
 
 	def get_successor_input(self, states, action_var) -> tf.Tensor:
-		if self.planner_wrapper is None or self.heuristic_samples == 0:
+		if self.planner_wrapper is None or self.heuristic_samples == 0 or self.planner_wrapper.get_num_state_heuristic_features() == 0:
 			return None
 		def state2samples(state): # n_samples X n_heuristics 
-			succ = [self.env.sample_step(state, action_var)[0] for i in range(self.heuristic_samples)]
-			return [self.planner_wrapper.get_heuristics(s) for s in succ]
+			succ = [self.sim.lookahead(state, action_var)[0] for i in range(self.heuristic_samples)]
+			return [self.planner_wrapper.get_state_heuristics(s) for s in succ]
 		# batch_size X n_samples X n_heuristics 
 		features = tf.convert_to_tensor(list(map(state2samples, states)), dtype=tf.double)
 		# batch_size X n_heuristics 
 		return tf.reduce_mean(features, axis=1)
 
+	def get_action_inputs(self, states) -> list[tf.Tensor]:
+		if self.planner_wrapper is None or self.planner_wrapper.get_num_action_heuristic_features() == 0:
+			return None
+		# batch_size X n_actions X n_heuristics 
+		by_state = [self.planner_wrapper.get_action_heuristics(state) for state in states]
+		# n_actions X batch_size X n_heuristics 
+		by_action = list(map(list, zip(*by_state)))
+		return [tf.convert_to_tensor(states, dtype=tf.double) for states in by_action]
+
 	def get_random_node():
-		return np.random.randint(0, len(self.env.instance_parser.node_dict)-1)
+		return np.random.randint(0, len(self.instance_parser.node_dict)-1)
 
 	def get_random_fluent_node():
-		return np.random.randint(0, len(self.env.instance_parser.fluent_nodes)-1)
+		return np.random.randint(0, len(self.instance_parser.fluent_nodes)-1)
 
 	def get_action_details(self):
-		return self.env.instance_parser.detailed_action
+		return self.instance_parser.detailed_action
 
 	def get_action_affects(self):
-		return self.env.instance_parser.action_affects
-
-	def get_attr(self, batch_size, name): # For getting any attribute in the instance parser class directly
-		return [self.env.instance_parser.get_attr(name) for _ in range(batch_size)]
-
-	def get_domain_name(self):
-		return self.env.instance_parser.domain
-
-	def get_num_actions(self):
-		return self.env.instance_parser.num_actions
+		return self.instance_parser.action_affects
 
 	def get_num_action_types(self):
-		return self.env.instance_parser.num_types_action
+		return self.instance_parser.num_types_action
 
 	def get_num_adjacency_list(self):
-		return len(self.env.instance_parser.adjacency_lists)
+		return len(self.instance_parser.adjacency_lists)
 
 	def get_num_edge_types(self):
-		return len(self.env.instance_parser.dbn_edge_types_to_idx)
+		if self.instance_parser.split_dbn:
+			return len(self.instance_parser.dbn_edge_types_to_idx)
+		else:
+			return None
 
 	def get_feature_dims(self):
-		node_dim = self.env.instance_parser.fluent_feature_dims + self.env.instance_parser.nonfluent_feature_dims
-		graph_dim = self.env.instance_parser.graph_fluent_feature_dims + 1
+		node_dim = self.instance_parser.fluent_feature_dims + self.instance_parser.nonfluent_feature_dims
+		graph_dim = self.instance_parser.graph_fluent_feature_dims + 1
 		if self.graph_nf_features is None:
-			return node_dim + self.env.instance_parser.graph_nonfluent_feature_dims, graph_dim
+			return node_dim + self.instance_parser.graph_nonfluent_feature_dims, graph_dim
 		else:
-			return node_dim, graph_dim + self.env.instance_parser.graph_nonfluent_feature_dims
+			return node_dim, graph_dim + self.instance_parser.graph_nonfluent_feature_dims
 
 	# Actions
-
-	def get_action_num(self, name) -> str:
-		if name == 'noop()':
-			return 0
-		else:
-			return self.env.instance_parser.action_to_num[name]
 
 	def select_random_action(self, state) -> int:
 		if self.prune_actions:
@@ -181,7 +183,7 @@ class EnvInstanceWrapper(Wrapper):
 		batch_size = tf.shape(probs)[0]
 		masks = None
 		if self.prune_actions:
-			masks = tf.stack([self.get_prune_masks(state) for state in states])
+			masks = tf.stack([self.get_prune_mask(state) for state in states])
 			# Expected shape is (batch_size, num_actions)
 			probs = prune_probs(probs, masks, axis=-1)
 		return tf.random.categorical(logits=tf.math.log(probs), num_samples=batch_size, dtype=tf.int32)  # Return sampled actions
@@ -190,31 +192,17 @@ class EnvInstanceWrapper(Wrapper):
 		# TODO
 		return tf.ones([self.get_num_actions()])
 
-	# Debug stuff
+	def get_num_action_nodes(self):  # Number of nodes corresponding to state variable tuples
+		return len(self.instance_parser.extended_node_dict) - len(self.instance_parser.node_dict)
 
-	def __str__(self):
-		return f"EnvInstanceWrapper({self.env.problem})"
+	def get_num_nodes(self):
+		return self.instance_parser.num_nodes
 
-	def get_instance_num(self):
-		return self.env.instance
+	def get_num_graph_fluents(self):
+		return len(self.instance_parser.unpara_state_names)
 
-	def get_state_str(self, state):
-		state_repr = self.envs[i].env.instance_parser.get_state_repr(state)
-		if type(state_repr) == dict:
-			return json.dumps(state_repr, sort_keys=True, indent=4)
-		else:
-			return state_repr
-
-	def get_action_str(self, action_var):
-		if action == 0:
-			return "noop"
-		else:
-			return self.env.get_num_to_action()[action_var]
-
-	def close(self):
-		self.env.close()
-		if self.planner_wrapper is not None:
-			self.planner_wrapper.close()
+	def get_graph_type(self):
+		return self.instance_parser.graph_type
 
 #@tf.function
 def prune_probs(probs, mask, axis=0):

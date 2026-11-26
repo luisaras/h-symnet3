@@ -7,27 +7,24 @@ from tqdm import tqdm
 from . import my_config
 
 class SupervisedDataset():
-	def __init__(self, instance_list, envs, batch_size):
-		self.instance_list = [int(i) for i in instance_list]
-		self.envs = envs
+	def __init__(self, envs, batch_size):
 		self.batch_size = batch_size
-
 		self.dataset = {}
 		print("Loading datasets...")
-		for i in tqdm(range(len(self.instance_list))):
-			self.load_dataset(i, self.instance_list[i])
+		for i in tqdm(range(len(envs))):
+			self.load_dataset(envs[i])
 
 	def __iter__(self):
-		instance_order = self.instance_list.copy()
+		instance_order = list(self.dataset.keys())
 		random.shuffle(instance_order)
 		for ins in instance_order:
 			# Get samples from the current instance's dataset
-			env_index, states, actions = self.dataset[ins]
-			yield ins, env_index, states, actions
+			env, states, actions = self.dataset[ins]
+			yield env, states, actions
 
-	def load_dataset(self, instance_index, instance):
-		domain = self.envs[instance_index].get_domain_name()
-		f = os.path.join(my_config.trajectory_dataset_folder, domain, f"{instance}.csv")
+	def load_dataset(self, env):
+		domain = env.get_domain_name()
+		f = os.path.join(my_config.trajectory_dataset_folder, domain, env.get_instance_num() + ".csv")
 		df = pd.read_csv(f, delimiter=":", header=None)
 
 		states = []
@@ -37,7 +34,7 @@ class SupervisedDataset():
 
 		states = np.stack(states)
 
-		actions = np.expand_dims(np.array(df[2].apply(lambda x: self.envs[instance_index].get_action_num(x)), dtype="float32"), axis=-1)
+		actions = np.expand_dims(np.array(df[2].apply(lambda x: env.get_action_num(x)), dtype="float32"), axis=-1)
 		rewards = np.expand_dims(np.array(df[3], dtype="float32"), -1)
 
 		if my_config.last_in_dataset:
@@ -93,5 +90,5 @@ class SupervisedDataset():
 		actions = combined_dataset[:, -1]
 
 		# one hot actions
-		actions = np.eye(self.envs[instance_index].get_num_actions())[actions.astype(np.int32)]
-		self.dataset[instance] = (instance_index, states, tf.convert_to_tensor(actions))
+		actions = np.eye(env.get_num_actions())[actions.astype(np.int32)]
+		self.dataset[env.get_instance_num()] = (env, states, tf.convert_to_tensor(actions))

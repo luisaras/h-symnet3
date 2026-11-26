@@ -302,6 +302,6 @@ if __name__ == "__main__":
         seed = args.pop(n_args)
         rng.seed(int(seed))
     if len(args) != n_args:
-        print("Wrong number of args. Usage: out_dir instance_name " + params + " [seed]")
+        print("Wrong number of args. Usage: out_dir instance_name " + PARAMS + " [seed]")
         sys.exit(-1)
     create_instances(*args)

@@ -10,68 +10,15 @@ def weak_ref_to(obj):
 		return obj
 	return proxy(obj)
 
-
-def num_heuristic_features(heuristic_names):
-	return len(heuristic_names)
-
-class PlannerExtensions(object):
-	"""Wrapper to hold references to SSiPP and MDPSim modules, and references
-	to the relevant loaded problems (like the old ModuleSandbox). Mostly
-	keeping this because it makes it convenient to pass stuff around, as I
-	often need SSiPP and MDPSim at the same time."""
-
-	heur_map = {
-	  "lmc": "lm-cut",
-	  "lmc3": "lm-cut3",
-	}
-
-	def __init__(self,
-				 ppddl_files, # instance + domain
-				 instance_name,
-				 heuristics):
-		import ssipp
-		# SSiPP stuff
-		print(f"Initializing {instance_name} PPDDL problem...", flush=True)
-		for file in ppddl_files:
-			ssipp.readPDDLFile(file)
-		self.ssipp = ssipp
-		self.ssipp_problem = ssipp.init_problem(instance_name)
-		if self.ssipp_problem == None:
-			raise Exception("Error while initializing the instance: " + instance_name)
-		# this leaks for some reason; will store it here so I don't have to reconstruct
-		self.ssp = ssipp.SSPfromPPDDL(self.ssipp_problem)
-		print(f"PPDDL {instance_name} initialized.", flush=True)
-
-		self.heuristics = [Evaluator(weak_ref_to(self), PlannerExtensions.heur_map[h]) for h in heuristics]
-		self._cache = dict()
-
-	def compute_heuristics(self, state):
-		if state in self._cache:
-			return self._cache[state]
-		else:
-			val = [heur.eval_state(state) for heur in self.heuristics]
-			#val = ",".join(map(str, val))
-			self._cache[state] = val
-			return val
-
-
-class Evaluator:
-	# FIXME: the name of this class is terrible. What does it actually do? Is
-	# it just evaluating heuristics, or is it planning underneath? Resolve &
-	# rename!
+class StateHeuristic:
 	def __init__(self, planner_exts, heuristic_name):
 		print(f"Initializing heuristic evaluator {heuristic_name}... ", flush=True)
 		self.ssipp_problem = planner_exts.ssipp_problem
-		self.heuristic = planner_exts.ssipp.createHeuristic(planner_exts.ssp, heuristic_name)
-		#self.evaluator = planner_exts.ssipp.SuccessorEvaluator(self.heuristic)
-		#self.cutter = Cutter(planner_exts)
+		self.heuristic = planner_exts.init_heuristic(heuristic_name)
 		print(heuristic_name + " initialized.", flush=True)
 
-	def eval_state(self, ssipp_state):
-		ssipp_state = self.ssipp_problem.get_intermediate_state(ssipp_state)
-		#cuts = self.cutter.get_action_cuts(ssipp_state)
-		#print("=========== CUTS: " + str(cuts))
-		#return self.evaluator.state_value(ssipp_state)
+	def eval_state(self, atoms):
+		ssipp_state = self.ssipp_problem.get_intermediate_state(atoms)
 		return [int(self.heuristic.value(ssipp_state))]
 
 class Cutter:
@@ -82,8 +29,7 @@ class Cutter:
 	act_re = re.compile(r'^(\(.+?\))(?:-(?:prob|prec|c)-\d+)*$')
 
 	def __init__(self, planner_exts):
-		self.problem = planner_exts.ssipp_problem
-		self.lm_cut = planner_exts.ssipp.LMCutHeuristic(self.problem)
+		self.lm_cut = planner_exts.init_heuristic("lm-cut")
 		# we cache cuts forever
 		self.cut_cache = {}
 
@@ -119,9 +65,9 @@ def strip_parens(thing):
 
 
 class LMCutDataGenerator:
+	DIM = 3
 	"""Adds 'this is in a disjunctive cut'-type flags to propositions."""
-	extra_dim = 3
-	dim_names = ['in-any-cut', 'in-singleton-cut', 'in-last-cut']
+	#dim_names = ['in-any-cut', 'in-singleton-cut', 'in-last-cut']
 	IN_ANY_CUT = 0
 	IN_SINGLETON_CUT = 1
 	# The last cut contains actions helpful actions at the current state, and
@@ -129,18 +75,31 @@ class LMCutDataGenerator:
 	# convention in my SSiPP wrapper, of course.
 	IN_LAST_CUT = 2
 
-	def __init__(self, planner_exts):
-		self.planner_exts = planner_exts
+	def __init__(self, planner_exts, actions):
+		print(f"Initializing action heuristic evaluator lm-cut... ", flush=True)
+		self.ssipp_problem = planner_exts.ssipp_problem
 		self.cutter = Cutter(planner_exts)
+		self._actions = []
+		self._action_map = dict()
+		for action in actions:
+			self._actions.append(action.replace("(", "-").replace(")", "-"))
+		print("action lm-cut initialized.", flush=True)
 
-	def get_extra_data_no_memory(self, cstate):
-		out_vec = np.zeros((len(cstate.acts_enabled), self.extra_dim))
-		ssipp_state = cstate.to_ssipp(self.planner_exts)
+	def update_action_map(self, ssipp_actions):
+		for ssipp_action in ssipp_actions:
+			if ssipp_action in self._action_map:
+				continue
+			for idx, action in enumerate(self._actions):
+				print(action, ssipp_action)
+				if action in ssipp_action:
+					self._action_map[ssipp_action] = idx
+
+	def eval_actions(self, atoms):
+		ssipp_state = self.ssipp_problem.get_intermediate_state(atoms)
 		cuts = self.cutter.get_action_cuts(ssipp_state)
-
-	def get_cuts_heur(cuts):
 		in_unary_cut = set()
 		in_any_cut = set()
+		ssipp_actions = set()
 		for cut in cuts:
 			cut = frozenset(strip_parens(a) for a in cut)
 			if len(cut) == 1:
@@ -148,16 +107,15 @@ class LMCutDataGenerator:
 			if len(cut) >= 1:
 				# all actions in cuts (unary cuts or not) end up here
 				in_any_cut.update(cut)
+			ssipp_actions.update(cut)
 		if cuts:
 			in_last_cut = {strip_parens(a) for a in cuts[-1]}
 		else:
 			in_last_cut = set()
-		all_act_names = [a.unique_ident for a, _ in cstate.acts_enabled]
-		assert (in_unary_cut | in_any_cut) <= set(all_act_names), \
-			"there are some things in cuts that aren't in action set"
-		assert in_last_cut <= set(all_act_names), \
-			"there are things in the last cut that aren't really actions (?!)"
-		for idx, act_name in enumerate(all_act_names):
+		self.update_action_map(ssipp_actions)
+		out_vec = [ [0] * 3 for _ in self._actions]
+		for act_name in ssipp_actions:
+			idx = self._action_map[act_name]
 			if act_name in in_unary_cut:
 				out_vec[idx][self.IN_SINGLETON_CUT] = 1
 			if act_name in in_any_cut:
@@ -165,7 +123,6 @@ class LMCutDataGenerator:
 			if act_name in in_last_cut:
 				out_vec[idx][self.IN_LAST_CUT] = 1
 		return out_vec
-		
 
 class ActionCountDataGenerator:
     """Counts number of times each action has been executed so far."""
@@ -195,3 +152,110 @@ class ActionCountDataGenerator:
         aux_data_1d[act_id] += 1
         aux_data_2d = aux_data_1d.reshape((-1, 1))
         return aux_data_2d
+
+
+class PlannerExtensions(object):
+	"""Wrapper to hold references to SSiPP and MDPSim modules, and references
+	to the relevant loaded problems (like the old ModuleSandbox). Mostly
+	keeping this because it makes it convenient to pass stuff around, as I
+	often need SSiPP and MDPSim at the same time."""
+
+	state_heur_map = {
+	  "lmc": "lm-cut"
+	}
+
+	action_heur_map = {
+	  "lmca": LMCutDataGenerator
+	}
+
+	def __init__(self,
+				 ppddl_files, # instance + domain
+				 instance_name,
+				 state_heuristics,
+				 action_heuristics,
+				 actions):
+		import ssipp
+		# SSiPP stuff
+		print(f"Initializing {instance_name} PPDDL problem...", flush=True)
+		for file in ppddl_files:
+			ssipp.readPDDLFile(file)
+		self.ssipp = ssipp
+		self.ssipp_problem = ssipp.init_problem(instance_name)
+		if self.ssipp_problem == None:
+			raise Exception("Error while initializing the instance: " + instance_name)
+		# this leaks for some reason; will store it here so I don't have to reconstruct
+		self.ssp = ssipp.SSPfromPPDDL(self.ssipp_problem)
+		print(f"PPDDL {instance_name} initialized.", flush=True)
+
+		self._loaded_heuristics = dict()
+		self._state_heuristics = []
+		self._action_heuristics = []
+		for h in state_heuristics:
+			name = PlannerExtensions.state_heur_map[h]
+			self._state_heuristics.append(StateHeuristic(weak_ref_to(self), name))
+		for h in action_heuristics:
+			HeuristicClass = PlannerExtensions.action_heur_map[h]
+			self._action_heuristics.append(HeuristicClass(weak_ref_to(self), actions))
+		self._cache_state = dict()
+		self._cache_action = dict()
+
+	def init_heuristic(self, name):
+		if name in self._loaded_heuristics:
+			return self._loaded_heuristics[name]
+		else:
+			heuristic = self.ssipp.createHeuristic(self.ssp, name)
+			self._loaded_heuristics[name] = heuristic
+			return heuristic
+
+	def compute_state_heuristics(self, atoms):
+		if len(self._state_heuristics) == 0:
+			return []
+		elif atoms in self._cache_state:
+			return self._cache_state[atoms]
+		else:
+			values = [heur.eval_state(atoms) for heur in self._state_heuristics]
+			self._cache_state[atoms] = values
+			return values
+
+	def compute_action_heuristics(self, atoms):
+		if len(self._action_heuristics) == 0:
+			return []
+		elif atoms in self._cache_action:
+			return self._cache_action[atoms]
+		else:
+			values = [heur.eval_actions(atoms) for heur in self._action_heuristics]
+			self._cache_action[atoms] = values
+			return values
+
+	def get_actions(self, atoms):
+		ssipp_state = self.ssipp_problem.get_intermediate_state(atoms)
+		return self.ssp.applicableActions(ssipp_state)
+
+	def get_successors(self, atoms):
+		ssipp_state = self.ssipp_problem.get_intermediate_state(atoms)
+		actions = self.ssp.applicableActions(ssipp_state)
+		successors = dict()
+		for action in actions:
+			successors[action] = self.ssipp.successors(ssipp_state, action)
+		return successors
+
+
+def num_heuristic_features(heuristic_names):
+	total = 0
+	for h in heuristic_names:
+		if h in PlannerExtensions.state_heur_map:
+			total += 1
+		else:
+			c = PlannerExtensions.action_heur_map[h]
+			total += c.DIM
+	return total
+
+def split_heuristic_names(heuristic_names):
+	state_heur = []
+	action_heur = []
+	for name in heuristic_names:
+		if name in PlannerExtensions.state_heur_map:
+			state_heur.append(name)
+		else:
+			action_heur.append(name)
+	return state_heur, action_heur

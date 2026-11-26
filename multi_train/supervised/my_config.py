@@ -22,9 +22,13 @@ setting = "ippc" # "mini", "debug", "ippc" or "lr" to select specific instances
 domain = "navigation" # Domain to be tested on
 benchmark_folder = "../../benchmarks/"
 
+# Test/Validation settings
 num_validation_episodes = 5 # Validation episodes for each epoch
 num_testing_episodes = 15 # Testing episodes when model has been trained
+truncate_episodes = False
+num_threads = 4 # Number of threads to parallelize testing
 
+# Dataset settings
 trajectory_dataset_folder = "../../data/datasets/"
 heuristics_dataset_folder = "../../data/heuristics/"
 max_transitions_per_instance = 300
@@ -43,27 +47,31 @@ lr = 0.001
 grad_clip_value = 5.0
 ckpt_freq = 10 # After how many epoch is an evaluation performed
 keep_ckpts = True # Keeps all checkpoints instead of only the best-performing one
+# Best not to change these. 
+add_aux_loss = False # Use KL (False for default SymNet3.0 and SymNet2.0)
+decay_aux_loss = False # Use KL decay
+use_fluent_for_kl = True # Only use random fluent nodes when computing KL
+
+# -----------------------------------------------------------------------------
+# Instance Graph
+# -----------------------------------------------------------------------------
 
 # Best not to change these. 
 remove_dbn = False # Discard DBN layers
 split_dbn = False # Add layer of type edges (one layer for each type pair of connected nodes)
 use_type_encoding = True # Add a features indicating the type of a node
-use_fluent_for_kl = True # Only use random fluent nodes when computing KL
 repeat_graph_nf = True # Add graph nonfluents as node features
-num_threads = 4 # Number of threads to parallelize testing
-add_aux_loss = False # Use KL (False for default SymNet3.0 and SymNet2.0)
-decay_aux_loss = False # Use KL decay
 
 # -----------------------------------------------------------------------------
 # Planning Heuristics
 # -----------------------------------------------------------------------------
 
 # Planning heuristics
-heuristics = [] # "lmc", "hadd", and/or "hmax"
+heuristics = [] # state: "lmc", "hadd", and/or "hmax"; action: "lmca"
 # start: initialize on start;
 # on_demand: only when needed (on simulation);
 # null: never (only use pre-computed)
-init_heuristics = "start"
+init_heuristics = "on_demand"
 # none: don't normalize
 # horizon: divide by horizon
 # max: divide by max value found in dataset

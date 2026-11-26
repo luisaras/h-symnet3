@@ -6,6 +6,7 @@ benchmarks/*/dbn
 benchmarks/*/parsed
 benchmarks/*/ppddl
 benchmarks/*/rddl/*_inst_mdp__*.rddl
+backup/
 
 # Trained models
 symnet3_data.zip

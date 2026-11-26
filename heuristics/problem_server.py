@@ -31,10 +31,14 @@ class ProblemServiceConfig(object):
             self,
             pddl_files,
             instance_name,
-            heuristics):
+            state_heuristics,
+            action_heuristics,
+            actions):
         self.pddl_files = pddl_files
         self.init_problem_name = instance_name
-        self.heuristics = heuristics
+        self.state_heuristics = state_heuristics
+        self.action_heuristics = action_heuristics
+        self.actions = actions
 
 def make_problem_service(config):
     """Construct Service class for a particular problem. Note that we must
@@ -58,21 +62,49 @@ def make_problem_service(config):
                 if self.initialised:
                  return "Can't double-init"
                 try:
-                    self.p = PlannerExtensions(config.pddl_files, config.init_problem_name, config.heuristics)
+                    self.p = PlannerExtensions(config.pddl_files, config.init_problem_name, config.state_heuristics, config.action_heuristics, config.actions)
                     self.initialised = True
                     return None
                 except:
                     return "Couldn't initialize Planner for " + config.init_problem_name
 
-        def exposed_compute_heuristics(self, atoms):
+        def exposed_compute_state_heuristics(self, atoms):
             with lock:
                 try:
                     if not self.initialised:
                         raise Exception(f"Planner for pddl {config.init_problem_name} was not initialised")
-                    return self.p.compute_heuristics(atoms)
+                    return self.p.compute_state_heuristics(atoms)
                 except Exception as e:
                     return str(traceback.format_exc())
                     #return "".join(traceback.format_exception(type(e), e, e.__traceback__))
+
+        def exposed_compute_action_heuristics(self, atoms):
+            with lock:
+                try:
+                    if not self.initialised:
+                        raise Exception(f"Planner for pddl {config.init_problem_name} was not initialised")
+                    return self.p.compute_action_heuristics(atoms)
+                except Exception as e:
+                    return str(traceback.format_exc())
+                    #return "".join(traceback.format_exception(type(e), e, e.__traceback__))
+
+        def exposed_get_actions(self, atoms):
+            with lock:
+                try:
+                    if not self.initialised:
+                        raise Exception(f"Planner for pddl {config.init_problem_name} was not initialised")
+                    return self.p.get_actions(atoms)
+                except Exception as e:
+                    return str(traceback.format_exc())
+
+        def exposed_get_successors(self, atoms):
+            with lock:
+                try:
+                    if not self.initialised:
+                        raise Exception(f"Planner for pddl {config.init_problem_name} was not initialised")
+                    return self.p.get_successors(atoms)
+                except Exception as e:
+                    return str(traceback.format_exc())
 
         def on_connect(self, conn):
             # we let the initialiser run later, so that it can execute
@@ -238,8 +270,8 @@ class ProblemServer(object):
         # ProblemService
         return self.conn.root
 
-def make_planner_server(ppddl_file, instance_name, heuristics):
-    config = ProblemServiceConfig([ppddl_file], instance_name, heuristics)
+def make_planner_server(ppddl_file, instance_name, state_heuristics, action_heuristics, actions):
+    config = ProblemServiceConfig([ppddl_file], instance_name, state_heuristics, action_heuristics, actions)
     server = ProblemServer(config)
     result = server.service.initialise()
     if result is not None:

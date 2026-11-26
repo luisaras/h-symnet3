@@ -19,41 +19,46 @@ def parse_arguments():
 		default="benchmarks")
 	parser.add_argument("-l", "--dataset", help="folder with prost logs",
 		default="data")
-	parser.add_argument("-f", "--heuristics", help="heuristic features (lmc, hadd, hmax)",
+	parser.add_argument("-f", "--heuristics", help="heuristic features (lmc, hadd, hmax, lmca)",
 		nargs="*", default=["lmc"])
+	parser.add_argument("-a", "--append", help="load already precomputed heuristics",
+		action="store_true")
 	return parser.parse_args()
 
 if __name__ == '__main__':
 	args = parse_arguments()
+	state_heuristics, action_heuristics = split_heuristic_names(args.heuristics)
 	if args.domain == "test":
 		# Sanity test
 		problem = "navigation2x2-inst"
 		index_map = ["at11", "at12", "at21", "at22"]
 		states = ["1,0,0,0", "0,1,0,0", "0,0,1,0", "0,0,0,1"]
-		# Compute heuristics
-		planner_exts = PlannerExtensions([problem + ".ppddl"], problem, args.heuristics)
-		results = compute_all_heuristics(states, args.heuristics, planner_exts, index_map)
-		# Write results
-		print(results)
+		actions = ["move-east", "move-west", "move-north", "move-south"]
+		save_file = problem + ".csv"
+		ppddl_file = problem + ".ppddl"
 	else:
 		problem = f'{args.domain}_inst_mdp__{args.instance}'
 		ppddl_file = os.path.join(args.benchmark, args.domain, "ppddl", problem + ".ppddl")
 		data_file = os.path.join(args.dataset, "datasets", args.domain, args.instance + ".csv")
 		save_file = os.path.join(args.dataset, "heuristics", args.domain, args.instance + ".csv")
 		print("Loading " + ppddl_file + "...", flush=True)
-		
-		planner_exts = PlannerExtensions([ppddl_file], problem, args.heuristics)
-		#planner_exts = get_planner_wrapper(ppddl_file, problem, args.heuristics).server.service
-
 		# RDDL parser
 		print("Parsing " + problem + "...", flush=True)
 		instance_parser = InstanceParser(args.domain, args.instance,
-			heuristics=args.heuristics, benchmark_folder=os.path.abspath(args.benchmark))
-
-		# States
+			benchmark_folder=os.path.abspath(args.benchmark))
+		actions = [symnet2ssipp_action(a) for a in instance_parser.num_to_action]
+		index_map = instance_parser.num_to_state
 		states = read_prost_states(data_file)
-		# Compute heuristic
-		print("Computing heuristics for " + problem + "...", flush=True)
-		results = compute_all_heuristics(states, args.heuristics, planner_exts, instance_parser.num_to_state)	
-		# Write results
-		write_heuristic_values(save_file, results, args.heuristics)
+		#planner_exts = get_planner_wrapper(ppddl_file, problem, state_heuristics, action_heuristics, instance_parser).server.service
+
+	planner_exts = PlannerExtensions([ppddl_file], problem, state_heuristics, action_heuristics, actions)
+	print("Computing heuristics for " + problem + "...", flush=True)
+	results = compute_all_heuristics(states, planner_exts, index_map, state_heuristics, action_heuristics)	
+	if args.append:
+		try:
+			dataset = read_heuristic_values(save_file)
+			extend_dataset(results, dataset)
+		except:
+			print("Couldn't read cache: " + save_file)
+	# Write results
+	write_heuristic_values(save_file, results)

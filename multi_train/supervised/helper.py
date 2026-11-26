@@ -3,8 +3,8 @@ import numpy as np
 from datetime import datetime
 
 from heuristics import setup_planner_wrappers, get_planner_wrapper
-from multi_train.envs import RDDLEnv
-from multi_train.networks.symnet3 import EnvInstanceWrapper
+from multi_train.envs import simulators
+from multi_train.networks.symnet3 import InstanceGraph, GraphEnv
 from . import my_config
 from . import symnet3_config
 
@@ -43,23 +43,25 @@ def make_envs(instances):
 		setup_planner_wrappers(my_config.init_heuristics, my_config.heuristic_normalization)
 	envs = []
 	for instance in instances:
-		env = RDDLEnv(my_config.domain, instance,
-			benchmark_folder=my_config.benchmark_folder,
+		graph = InstanceGraph(my_config.domain, instance, my_config.benchmark_folder,
 			remove_dbn=my_config.remove_dbn,
-			split_dbn=my_config.split_dbn
+			split_dbn=my_config.split_dbn,
 		)
+		simulator = simulators.make(graph, my_config.truncate_episodes)
 		planner_wrapper = None
 		if my_config.heuristics:
-			domain_folder = env.instance_parser.domain_folder
-			ppddl_file = os.path.join(domain_folder, 'ppddl', env.problem + ".ppddl")
-			planner_wrapper = get_planner_wrapper(ppddl_file, env.problem, my_config.heuristics)
-			planner_wrapper.instance_parser = env.instance_parser
+			problem = my_config.domain + "_inst_mdp__" + instance
+			ppddl_file = os.path.join(graph.domain_folder, "ppddl", problem + ".ppddl")
+			planner_wrapper = get_planner_wrapper(ppddl_file, problem, 
+				my_config.heuristics, graph)
 			h_file = os.path.join(my_config.heuristics_dataset_folder,
-				env.instance_parser.domain, 
-				env.instance_parser.instance + '.csv')
+				my_config.domain, 
+				instance + '.csv')
 			planner_wrapper.add_cache(h_file)
-		envs.append(EnvInstanceWrapper(env, planner_wrapper,
-			heuristic_samples=my_config.heuristic_samples
+		envs.append(GraphEnv(simulator, graph, planner_wrapper,
+			repeat_graph_nf=my_config.repeat_graph_nf,
+			use_type_encoding=my_config.use_type_encoding,
+			heuristic_samples=my_config.heuristic_samples,
 		))
 	return envs
 

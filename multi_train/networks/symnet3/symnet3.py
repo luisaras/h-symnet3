@@ -27,8 +27,6 @@ class SymNet3(tf.keras.Model):
         self.make_grid = self.general_params["make_grid"]
         self.remove_attn = self.general_params["remove_attn"]
         self.use_self_loops_in_all_adj = self.general_params["use_self_loops_in_all_adj"]
-        self.num_heuristics = self.general_params["num_heuristics"]
-        self.remove_dbn = self.general_params["remove_dbn"]
 
         self.use_distance_mat = se_params["use_distance_mat"]
         self.se_type = self.se_params["type"]
@@ -68,6 +66,9 @@ class SymNet3(tf.keras.Model):
         self.trained_steps = tf.Variable(0, trainable=False) 
         self.trained_epochs = tf.Variable(0, trainable=False) 
 
+    def copy_params(self, source):
+        for t, s in zip(self.trainable_variables, source.trainable_variables):
+            t.assign(s)  # copies the variables of global model (g) into local model (l)
 
     def get_ckpt_parts(self):
         ckpt_parts = {}
@@ -78,9 +79,9 @@ class SymNet3(tf.keras.Model):
         ckpt_parts["action_decoders"] = self.action_decoders
         return ckpt_parts
 
-    def init_network(self, env_wrapper):
-        initial_state, _ = env_wrapper.reset()  # Initial state
-        self.policy_prediction(states=[initial_state], env_wrapper=env_wrapper)
+    def init_network(self, env):
+        initial_state, _ = env.sim.reset()  # Initial state
+        self.policy_prediction(states=[initial_state], env=env)
 
     def create_final_encoder(self, out_dim):
         activation_fn = get_activation_fn(self.se_params['activation'])
@@ -108,10 +109,10 @@ class SymNet3(tf.keras.Model):
             action_decoders.append(ActionDecoder(self.ad_params))
         return action_decoders
 
-    def get_state_features(self, states: list, env_wrapper):
-        adjacency_matrix = env_wrapper.get_processed_adj_mat(len(states))
-        node_features = env_wrapper.get_processed_input(states)
-        graph_features = env_wrapper.get_processed_graph_input(states)
+    def get_state_features(self, states: list, env):
+        adjacency_matrix = env.get_processed_adj_mat(len(states))
+        node_features = env.get_processed_input(states)
+        graph_features = env.get_processed_graph_input(states)
 
         if self.use_bidir_edges:
             adjacency_matrix = adjacency_matrix + tf.transpose(adjacency_matrix, perm=[0, 1, 3, 2])
@@ -151,28 +152,36 @@ class SymNet3(tf.keras.Model):
         # Number of affected nodes X number of states in the batch X node embed size 
         return tf.concat(filtered + extend, axis=1)
 
-    def get_action_scores(self, states, env_wrapper, node_embedding, global_features, training):
-        action_details = env_wrapper.get_action_details()
+    def get_action_scores(self, states, env, node_embedding, global_features, training):
+        action_details = env.get_action_details()
         action_scores = [0 for i in range(len(action_details))]  # Score of each action
-        action_affects = env_wrapper.get_action_affects()
+        action_affects = env.get_action_affects()
         batch_size = len(states)
+
+        # Number of actions X Number of states in the batch X Number of features 
+        action_heuristics = env.get_action_inputs(states)
+
         for i in range(len(action_details)):
             action_template = action_details[i][0] # Name of lifted action
             eff_nodes = list(action_details[i][1]) # Effect nodes
             arg_nodes = action_details[i][2] # Parameter nodes
 
-            global_embed = global_features
-            succ = env_wrapper.get_successor_input(states, i)
+            global_embed = [global_features]
+            # Sucessor state heuristics
+            succ = env.get_successor_input(states, i)
             if succ is not None:
-                global_embed = tf.concat([global_embed, succ], axis=-1)
+                global_embed.append(succ)
+            # Action heuristics
+            if action_heuristics is not None:
+                global_embed.append(action_heuristics[i])
+            global_embed = tf.concat(global_embed, axis=-1) if len(global_embed) > 1 else global_embed[0]
 
             arg_node_embed = global_embed
             if len(arg_nodes) == 0:  # Unparametrized action
                 global_embed = None
             elif len(eff_nodes) > 0:
-                # Number of affected nodes X number of states in the batch X node embed size 
-                eff_node_embedding = self.filter_nodes(batch_size, eff_nodes, node_embedding)
                 # Number of states in the batch X number of affected nodes X node embed size 
+                eff_node_embedding = self.filter_nodes(batch_size, eff_nodes, node_embedding)
                 eff_node_embedding = tf.reshape(eff_node_embedding, [batch_size, len(eff_nodes), self.node_embed_dim])
                 # Max Pool: Number of states in the batch X 1 X node embed size 
                 eff_embed_pooled = tf.reduce_max(eff_node_embedding, axis=1)
@@ -180,10 +189,9 @@ class SymNet3(tf.keras.Model):
                 eff_embed_pooled = tf.reshape(eff_embed_pooled, [batch_size, self.node_embed_dim]) 
                 # Number of arg nodes X number of states in the batch X node embed size 
                 arg_node_embed = self.filter_nodes(batch_size, arg_nodes, node_embedding, [eff_embed_pooled])
-            elif not self.remove_dbn: # Select embeddings of nodes
+            elif not env.instance_parser.remove_dbn: # Select embeddings of nodes
                 # Wildfire case; Treat as NOOP
-                if action_affects[action_template]:
-                    # IF wildfire
+                if action_affects[action_template]: # IF wildfire
                     action_template = action_details[0][0]
                     global_embed = None
                 else:
@@ -209,19 +217,19 @@ class SymNet3(tf.keras.Model):
             self.use_self_loops_in_all_adj, self.remove_attn, beta=1.0)
         return tf.concat([node_features, distance_features], axis=-1), dist_attn_coef
 
-    def policy_prediction(self, states, env_wrapper, training=True, return_attn_coef=False, return_node_emb=False):
+    def policy_prediction(self, states, env, training=True, return_attn_coef=False, return_node_emb=False):
         # node_features: batch_size X number of nodes per state X number of node fluents
         # graph_features: batch_size X number of state fluents
         # adjacency_matrix: number of layers X batch_size X dest_node X src_node
-        adjacency_matrix, node_features, graph_features = self.get_state_features(states, env_wrapper)
+        adjacency_matrix, node_features, graph_features = self.get_state_features(states, env)
         batch_size = node_features.shape[0]
 
         if self.preprocess_gat:
             node_features, _ = self.encode_nodes(self.se_list_preprocess, node_features, adjacency_matrix)
             
         if self.use_distance_mat:
-            d = env_wrapper.get_distance_mat(batch_size)
-            mask = env_wrapper.get_distance_mask() # A 2D mask 
+            d = env.get_distance_mat(batch_size)
+            mask = env.get_distance_mask() # A 2D mask 
             node_features, dist_attn_coef = self.encode_distance_features(node_features, d, mask)
 
         node_features, se_embed_l = self.encode_nodes(self.se_list_postprocess, node_features, adjacency_matrix)
@@ -231,7 +239,7 @@ class SymNet3(tf.keras.Model):
         global_features = self.get_global_embedding(node_features, graph_features, adjacency_matrix)
 
         # scores: number of states X number of grounded actions
-        action_scores = self.get_action_scores(states, env_wrapper, node_features, global_features, training=training)
+        action_scores = self.get_action_scores(states, env, node_features, global_features, training=training)
         logits = tf.nn.softmax(action_scores)
 
         if return_attn_coef:

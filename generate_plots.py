@@ -10,13 +10,21 @@ plt.rcParams.update({'svg.fonttype': 'none'})  # keep text as text in SVG
 
 METHODS = {"standard": "Baseline", 
 	"lmc": "LM-Cut (state only)", 
-	"lmc-x1": "LM-Cut (N=1)",
 	"lmc-x5": "LM-Cut (N=5)",
+	"lmca": "LM-Cut (ASNet)",
+	#"lmc-x10": "LM-Cut (N=10)",
+	#"lmc-norm0": "LM-Cut (H-norm)", 
+	#"lmc-norm1": "LM-Cut (norm)"
+}
+METHODS_DET = {"standard": "Baseline", 
+	"lmc": "LM-Cut (state only)", 
+	"lmc-x1": "LM-Cut (N=1)",
+	"lmca": "LM-Cut (ASNet)",
 	#"lmc-norm0": "LM-Cut (H-norm)", 
 	#"lmc-norm1": "LM-Cut (norm)"
 }
 DOMAINS = {
-	"navigation_ippc1": "Nav (small)", 
+	#"navigation_ippc1": "Nav (small)", 
 	"navigation_ippc2": "Nav (medium)", 
 	"navigation_det2": "Det Nav (medium)", 
 	#"sysadmin": "SysAdmin",
@@ -27,7 +35,8 @@ FOLDER_TEMPLATE = "{domain}_{method}"
 LOSSES_TEMPLATE = "ckpt-{ckpt}_losses.csv"
 REWARDS_TEMPLATE = "ckpt-{ckpt}_rewards.csv"
 
-EPOCHS = 10 # number of epochs before each evaluation round
+EPOCHS = 20 # number of epochs before each evaluation round
+TEST_INSTANCES = 10
 
 def parse_arguments():
 	formatter = lambda prog: argparse.ArgumentDefaultsHelpFormatter(
@@ -58,7 +67,7 @@ def read_data(root, ckpt, domain):
 	min_reward = float("inf")
 	max_loss = float("-inf")
 	min_loss = float("inf")
-	for method in METHODS.keys():
+	for method in (METHODS_DET if "det" in domain else METHODS).keys():
 		folder = os.path.join(root, FOLDER_TEMPLATE.format(domain=domain, method=method), 'checkpoints')
 		if not os.path.exists(folder):
 			print(f"Method not tested for domain {domain}: {method}")
@@ -80,8 +89,10 @@ def read_data(root, ckpt, domain):
 		max_loss = max(max_loss, df_losses["loss"].max())
 		min_loss = min(min_loss, df_losses["loss"].min())
 		val_results = os.path.join(root, FOLDER_TEMPLATE.format(domain=domain, method=method), 'results.csv')
-		if os.path.exists(folder):
-			df_val = pd.read_csv(val_results, delimiter=",")
+		if os.path.exists(val_results):
+			with open(val_results, "r", encoding="utf-8") as f:
+				total_lines = sum(1 for _ in f)
+			df_val = pd.read_csv(val_results, delimiter=",", skiprows=lambda x: x > 0 and x < (total_lines - 10))
 		else:
 			print(f"Need to eval: " + val_results)
 			df_val = None
@@ -115,7 +126,6 @@ def generate_all_plots(root: str, out_dir: str, ckpt: int, domain: str, ext: str
 		val_result = "-"
 		if df_val is not None:
 			val_result = df_val["Mean Rewards"].mean()
-			print(val_result)
 
 		methods.append({
 			'method': method,
@@ -144,6 +154,8 @@ def plot_combined_learning_curve(out_dir: str, df_avg_episodes_all: list, domain
 	#ep_epochs = range(1, (len(episodes)+1) * EPOCHS, EPOCHS)
 	total_epochs = df_avg_episodes_all[0][1]["epoch"].max()
 
+	label = (METHODS_DET if "det" in domain else METHODS)[method]
+
 	# Axis x
 	fig, ax = plt.subplots(figsize=(4,4))
 	ax.set_xlabel('Epochs')
@@ -153,7 +165,7 @@ def plot_combined_learning_curve(out_dir: str, df_avg_episodes_all: list, domain
 	ax.set_ylabel('Average Cumulative Reward')
 	ax.set_ylim(ylims[0], ylims[1])
 	for method, df_avg_episodes in df_avg_episodes_all:
-		ax.plot(df_avg_episodes["epoch"], df_avg_episodes["reward"], linewidth=1.5, label=METHODS[method])
+		ax.plot(df_avg_episodes["epoch"], df_avg_episodes["reward"], linewidth=1.5, label=label)
 
 	ax.set_title(f'{DOMAINS[domain]} - All Methods')
 	ax.grid(True, linestyle=':', linewidth=0.5)
@@ -191,7 +203,8 @@ def plot_learning_curve(out_dir: str, df_avg_episodes, df_avg_losses, method: st
 	ax.set_ylim(ylims[2], ylims[3])
 	ax.plot(df_avg_losses["epoch"], df_avg_losses["loss"], alpha=0.5, linewidth=1, color=color)
 
-	ax.set_title(f'{METHODS[method]} - {DOMAINS[domain]}')
+	label = (METHODS_DET if "det" in domain else METHODS)[method]
+	ax.set_title(f'{label} - {DOMAINS[domain]}')
 	ax.grid(True, linestyle=':', linewidth=0.5)
 	#ax.legend(loc='best')
 
