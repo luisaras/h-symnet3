@@ -55,16 +55,15 @@ class InstanceParser(object):
         self.object_names = set()  # contains name of nodes from dbn
         self.para_state_names = set()  # contains name of state templates
         self.para_action_names = set()  # contains name of action templates
-        self.state_object_names = set()  # contains name of nodes(states) form dbn
+        self.state_object_names = set()  # contains name of nodes(states) from dbn
         self.para_state_of_objects = {}  # contains fluent state template for an object
-        self.action_object_names = set()  # contains name of nodes(actions) form dbn
+        self.action_object_names = set()  # contains name of nodes(actions) from dbn
         self.para_action_of_objects = {}  # contains action template for an object
         self.para_state_connections = set()  # contains tuple of (state object,state object) connections in objects
         self.para_action_connections = set()  # contains tuple of (state object,action object) connections in objects
         self.unpara_action_connections = set()
         self.unpara_state_names = set()  # contains name of state templates (unparameterized)
         self.unpara_action_names = set()  # contains name of action templates (unparameterized)
-        self.unpara_fluents = set() # contains the name of unparameterised state fluents
         self.parse_dot_file()
 
         self.formulae = {}
@@ -86,7 +85,10 @@ class InstanceParser(object):
         self.multiple_nf_names_gnd = set()
         self.max_arity = 0
         self.parse_domain_file()
+        self.action_to_num = {} # mapping from action to numbers
+        self.state_to_num = {} # mapping from state to numbers
         self.parse_instance_file()
+
 
     def parse_instance_file(self):
         p = "##"  # Values of p are hard-coded in PROST. Should not be changed.
@@ -116,7 +118,7 @@ class InstanceParser(object):
             "## initial state\n")[1]
         psr = psr.strip().split("\n")
         self.initial_state = list(map(int, psr[0].strip().split(' '))) # Extract the initial state of the variables from the instance
-        self.action_to_num = {} # mapping form action to numbers
+        
         action_str = self.parsed_instance_file_str[
             self.parsed_instance_file_str.find("#####ACTION FLUENTS#####") +
             len("#####ACTION FLUENTS#####"):self.parsed_instance_file_str.find(
@@ -131,7 +133,6 @@ class InstanceParser(object):
         for k, v in self.action_to_num.items():
             self.num_to_action[v] = k
 
-        self.state_to_num = {} # mapping form state to numbers
         det_str = self.parsed_instance_file_str[
                 self.parsed_instance_file_str.find(
                     "#####DET STATE FLUENTS AND CPFS#####") +
@@ -172,7 +173,20 @@ class InstanceParser(object):
                             "## max\n") +
                         len("## max\n"):
                         self.parsed_instance_file_str.find("## independent from actions\n")].strip())
-        return
+        
+        self.action_templates = [0] * len(self.num_to_action)
+        self.action_params = [None] * len(self.num_to_action)
+        for action_num, k in enumerate(self.num_to_action):
+            self.action_params[action_num] = []
+            if "(" in k:
+                k = k.split("(")
+                template_num = self.action_template_to_num[k[0]]
+                self.action_templates[action_num] = template_num
+                for o in k[1].split(")")[0].split(","):
+                    self.action_params[action_num].append(o)
+            else:
+                self.action_templates[action_num] = self.action_template_to_num[k]
+
 
     def parse_domain_file(self):  # Parse the domain file
         for line in self.domain_file_str:  # For all lines in the domain definition file
@@ -242,10 +256,20 @@ class InstanceParser(object):
         cpfs_index = self.domain_file_str.find("cpfs")
         cpfs_end = self.domain_file_str[cpfs_index:].find("};") + cpfs_index
         cpfs = self.domain_file_str[cpfs_index:cpfs_end]
-        reward = self.domain_file_str[cpfs_end:]
+        precond_index = self.domain_file_str.find("state-action-constraints")
+        if precond_index >= 0:
+            precond_end = self.domain_file_str[precond_index:].find("};") + precond_index
+            precond = self.domain_file_str[precond_index:precond_end]
+            reward_index = precond_end
+        else:
+            precond = ""
+            reward_index = cpfs_end
+        reward_index += self.domain_file_str[reward_index:].find("reward = ")
+        reward_end = self.domain_file_str[reward_index:].find(";") + reward_index
+        reward = self.domain_file_str[reward_index:reward_end]
         for nf in sorted(self.zero_nf_names):
             pr = re.findall('{} = [-+]?[0-9]*\.?[0-9]+'.format(nf[0]), self.instance_file_str)
-            if nf[0] not in cpfs:
+            if nf[0] not in cpfs and nf[0] not in precond:
                 if len(pr) == 0:
                     self.reward_unpara_nf_values.append(float(nf[2]))
                     self.unpara_nf_values.append(float(nf[2]))
@@ -268,7 +292,7 @@ class InstanceParser(object):
                     self.transition_unpara_nf_values.append(float(pr[0].split()[2]))
                     self.reward_unpara_nf_values.append(float(pr[0].split()[2]))
                     self.unpara_nf_values.append(float(pr[0].split()[2]))
-        del cpfs, reward
+        del cpfs, reward, precond
 
         for k, nf in enumerate(sorted(self.unary_nf_names)):  # For all unary non-fluents
             temp_flag = False
@@ -379,6 +403,22 @@ class InstanceParser(object):
 
         self.state_object_names = set(self.para_state_of_objects.keys())  # Obvious
         self.action_object_names = set(self.para_action_of_objects.keys())  # Obvious
+
+        num_unpara_actions = len(self.unpara_action_names) + 1  # No-operation + unparametrized actions
+        self.action_template_to_num = {}  # Action template to number mapping
+        self.action_template_to_num["noop"] = 0
+        for k, tp in enumerate(sorted(self.unpara_action_names)):
+            self.action_template_to_num[tp] = k + 1
+        for k, tp in enumerate(sorted(self.para_action_names)):
+            self.action_template_to_num[tp] = k + num_unpara_actions
+
+        self.num_to_action_template = {}
+        self.num_to_action_template[0] = "noop"
+        for k, tp in enumerate(sorted(self.unpara_action_names)):
+            self.num_to_action_template[k+1] = tp
+        for k, tp in enumerate(sorted(self.para_action_names)):
+            self.num_to_action_template[k+num_unpara_actions] = tp
+
 
     def get_attr(self, attr):
         if attr not in self.__dict__.keys():
@@ -743,8 +783,8 @@ class InstanceParser(object):
         return str(mapping) + "\n" + str(max_action) + "\n"
 
     def get_termination_var_num(self):
-        if "termination" in self.state_to_num:
-            termination_id = self.state_to_num["termination"]
+        if "terminated" in self.state_to_num:
+            termination_id = self.state_to_num["terminated"]
             print("Termination var: ", termination_id)
             return termination_id
         else:

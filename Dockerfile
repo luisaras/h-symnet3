@@ -19,16 +19,18 @@ RUN apt-get update -o Acquire::Check-Valid-Until=false && \
 
 WORKDIR /app
 
-# Copy your requirements file
+# Copy requirements file
 COPY requirements.txt .
 
-# Pre-install all your requirements and NVIDIA CUDA runtimes into the image system layer
+# Pre-install all requirements and NVIDIA CUDA runtimes into the image system layer
 RUN python3 -m pip install --no-cache-dir -r requirements.txt
 RUN python3 -m pip install --no-cache-dir \
     nvidia-cuda-runtime-cu11 \
     nvidia-cublas-cu11 \
     nvidia-cudnn-cu11
 
-# Replicate your script's LD_LIBRARY_PATH environment settings globally inside the image
+# Replicate script's LD_LIBRARY_PATH environment settings globally inside the image
 ENV NVIDIA_LIBS=/usr/local/lib/python3.10/site-packages/nvidia
 ENV LD_LIBRARY_PATH=${NVIDIA_LIBS}/cuda_runtime/lib:${NVIDIA_LIBS}/cublas/lib:${NVIDIA_LIBS}/cudnn/lib:${LD_LIBRARY_PATH}
+
+# CMD ["/bin/bash"]

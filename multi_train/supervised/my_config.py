@@ -45,7 +45,7 @@ exp_description = "standard" # Suffix for model folder
 batch_size = 32
 lr = 0.001
 grad_clip_value = 5.0
-ckpt_freq = 10 # After how many epoch is an evaluation performed
+ckpt_freq = 10 # After how many epochs an evaluation is performed
 keep_ckpts = True # Keeps all checkpoints instead of only the best-performing one
 # Best not to change these. 
 add_aux_loss = False # Use KL (False for default SymNet3.0 and SymNet2.0)

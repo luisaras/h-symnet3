@@ -1,6 +1,6 @@
 from .planner_wrapper import get_planner_wrapper, symnet2ssipp_action, split_heuristic_names, write_heuristic_values, read_heuristic_values
 from .planner_wrapper import setup as setup_planner_wrappers
-from .ssipp_interface import PlannerExtensions
+from .ssipp_interface import SSiPPInterface
 
 # Local use
 from .planner_wrapper import prost2ssipp_state, flatten_3d

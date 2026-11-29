@@ -26,6 +26,180 @@ PARAMS = "n_blocks horizon"
 # The refinement is exact: optimal values / plans are unchanged.
 # ---------------------------------------------------------------------------
 
+# How action preconditions are expressed in the RDDL:
+#   "constraints": a state-action-constraints block. Planners such as PROST then
+#                  only branch on applicable actions and the CPFs stay tiny
+#                  (fast). Recommended.
+#   "cpf":         no constraint block; an action whose PPDDL precondition does
+#                  not hold is turned into a no-op inside every CPF. Works with
+#                  parsers that have no constraints support, but the formulas
+#                  are huge (PROST tasks of ~10 MB already with 3 blocks) and
+#                  inapplicable actions stay in the branching factor.
+# Single-action-per-step is enforced by max-nondef-actions = 1 in the instance.
+PRECONDITION_MODE = "constraints"
+
+# @NAME(args)@ tokens in RDDL_TEMPLATE are macros, expanded by expand_macros().
+MACROS = {
+    # block x has not been destroyed (nothing detonated while placed on it)
+    "NODESTR": lambda x: "~(exists_{?y : block} [ detonated-on-block(?y, %s) ])" % x,
+    # the table has not been destroyed
+    "TABLEOK": lambda: "~(exists_{?y : block} [ detonated-on-table(?y) ])",
+    # block x has not detonated
+    "NDET": lambda x: "(~detonated-on-table(%s) ^ ~(exists_{?y : block} [ detonated-on-block(%s, ?y) ]))" % (x, x),
+}
+
+CONSTRAINTS_BLOCK = """
+    state-action-constraints {
+
+        forall_{?b1 : block, ?b2 : block} [
+            pick-up(?b1, ?b2) => ( emptyhand ^ clear(?b1) ^ on(?b1, ?b2) ^ @NODESTR(?b1)@ )
+        ];
+
+        forall_{?b : block} [
+            pick-up-from-table(?b) => ( emptyhand ^ clear(?b) ^ on-table(?b) ^ @NODESTR(?b)@ )
+        ];
+
+        forall_{?b : block} [
+            put-down(?b) => ( holding(?b) ^ @TABLEOK()@ )
+        ];
+
+        forall_{?b1 : block, ?b2 : block} [
+            put-on-block(?b1, ?b2) => ( holding(?b1) ^ clear(?b2) ^ @NODESTR(?b2)@ ^ (?b1 ~= ?b2) )
+        ];
+    };
+"""
+
+if PRECONDITION_MODE == "constraints":
+    # actions are only ever executed when applicable: CPFs use the bare action fluents
+    MACROS.update({
+        "PU": lambda a, b: "pick-up(%s, %s)" % (a, b),
+        "PT": lambda b: "pick-up-from-table(%s)" % b,
+        "PD": lambda b: "put-down(%s)" % b,
+        "PO": lambda a, b: "put-on-block(%s, %s)" % (a, b),
+        "CONSTRAINTS": lambda: CONSTRAINTS_BLOCK,
+    })
+elif PRECONDITION_MODE == "cpf":
+    # *applicable* versions of each action (action chosen AND precondition holds)
+    MACROS.update({
+        "PU": lambda a, b: "(pick-up(%s, %s) ^ emptyhand ^ clear(%s) ^ on(%s, %s) ^ @NODESTR(%s)@)" % (a, b, a, a, b, a),
+        "PT": lambda b: "(pick-up-from-table(%s) ^ emptyhand ^ clear(%s) ^ on-table(%s) ^ @NODESTR(%s)@)" % (b, b, b, b),
+        "PD": lambda b: "(put-down(%s) ^ holding(%s) ^ @TABLEOK()@)" % (b, b),
+        "PO": lambda a, b: "(put-on-block(%s, %s) ^ holding(%s) ^ clear(%s) ^ @NODESTR(%s)@ ^ (%s ~= %s))" % (a, b, a, b, b, a, b),
+        "CONSTRAINTS": lambda: "",
+    })
+else:
+    raise ValueError("PRECONDITION_MODE must be 'constraints' or 'cpf'")
+
+
+def expand_macros(text):
+    pat = re.compile(r"@(\w+)\(([^()]*)\)@")
+    while True:
+        m = pat.search(text)
+        if not m:
+            return text
+        args = [a.strip() for a in m.group(2).split(",") if a.strip()]
+        text = text[:m.start()] + MACROS[m.group(1)](*args) + text[m.end():]
+
+
+RDDL_TEMPLATE = """\
+domain ex_blocksworld_mdp {
+
+    requirements = {
+        reward-deterministic
+    };
+
+    types {
+        block : object;
+    };
+
+    pvariables {
+
+        // goal configuration (set in the non-fluents block of the instance)
+        GOAL-ON(block, block) : { non-fluent, bool, default = false };
+
+        // actions (instance sets max-nondef-actions = 1)
+        pick-up(block, block)      : { action-fluent, bool, default = false };
+        pick-up-from-table(block)  : { action-fluent, bool, default = false };
+        put-down(block)            : { action-fluent, bool, default = false };
+        put-on-block(block, block) : { action-fluent, bool, default = false };
+
+        // state
+        on(block, block)     : { state-fluent, bool, default = false };
+        on-table(block)      : { state-fluent, bool, default = false };
+        clear(block)         : { state-fluent, bool, default = false };
+        holding(block)       : { state-fluent, bool, default = false };
+        emptyhand            : { state-fluent, bool, default = true  };
+
+        // block ?b detonated when put down on the table (this destroyed the table)
+        detonated-on-table(block)        : { state-fluent, bool, default = false };
+        // block ?b1 detonated when placed on ?b2 (this destroyed ?b2)
+        detonated-on-block(block, block) : { state-fluent, bool, default = false };
+    };
+
+    cpfs {
+
+        on'(?b1, ?b2) =
+            if ( @PO(?b1, ?b2)@ )
+            then true
+            else if ( @PU(?b1, ?b2)@ )
+                 then false
+                 else on(?b1, ?b2);
+
+        on-table'(?b) =
+            if ( @PD(?b)@ )
+            then true
+            else if ( @PT(?b)@ )
+                 then false
+                 else on-table(?b);
+
+        clear'(?b) =
+            if ( exists_{?b1 : block} [ @PU(?b1, ?b)@ ] )
+            then true
+            else if ( exists_{?b1 : block} [ @PO(?b1, ?b)@ ] )
+                 then false
+                 else clear(?b);
+
+        holding'(?b) =
+            if ( (exists_{?b2 : block} [ @PU(?b, ?b2)@ ]) | @PT(?b)@ )
+            then true
+            else if ( @PD(?b)@ | (exists_{?b2 : block} [ @PO(?b, ?b2)@ ]) )
+                 then false
+                 else holding(?b);
+
+        emptyhand' =
+            if ( (exists_{?b1 : block, ?b2 : block} [ @PU(?b1, ?b2)@ ])
+                 | (exists_{?b : block} [ @PT(?b)@ ]) )
+            then false
+            else if ( (exists_{?b : block} [ @PD(?b)@ ])
+                      | (exists_{?b1 : block, ?b2 : block} [ @PO(?b1, ?b2)@ ]) )
+                 then true
+                 else emptyhand;
+
+        // put-down: w.p. 2/5, if ?b has not detonated yet, it detonates
+        // (and thereby destroys the table). Once true, stays true.
+        detonated-on-table'(?b) =
+            if ( detonated-on-table(?b) )
+            then true
+            else if ( @PD(?b)@ ^ @NDET(?b)@ )
+                 then Bernoulli(0.4)
+                 else false;
+
+        // put-on-block: w.p. 1/10, if ?b1 has not detonated yet, it detonates
+        // (and thereby destroys ?b2). Once true, stays true.
+        detonated-on-block'(?b1, ?b2) =
+            if ( detonated-on-block(?b1, ?b2) )
+            then true
+            else if ( @PO(?b1, ?b2)@ ^ @NDET(?b1)@ )
+                 then Bernoulli(0.1)
+                 else false;
+    };
+
+    reward = sum_{?b1 : block, ?b2 : block} [ GOAL-ON(?b1, ?b2) ^ on(?b1, ?b2) ];
+@CONSTRAINTS()@
+}
+"""
+
+RDDL_DOMAIN = expand_macros(RDDL_TEMPLATE)
 
 PPDDL_DOMAIN = """\
 (define (domain exploding-blocksworld)

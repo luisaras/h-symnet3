@@ -80,7 +80,7 @@ class SymNet3(tf.keras.Model):
         return ckpt_parts
 
     def init_network(self, env):
-        initial_state, _ = env.sim.reset()  # Initial state
+        initial_state, _ = env.reset()  # Initial state
         self.policy_prediction(states=[initial_state], env=env)
 
     def create_final_encoder(self, out_dim):
@@ -153,18 +153,14 @@ class SymNet3(tf.keras.Model):
         return tf.concat(filtered + extend, axis=1)
 
     def get_action_scores(self, states, env, node_embedding, global_features, training):
-        action_details = env.get_action_details()
-        action_scores = [0 for i in range(len(action_details))]  # Score of each action
-        action_affects = env.get_action_affects()
+        action_scores = [0 for i in range(env.get_num_actions())]  # Score of each action
         batch_size = len(states)
 
         # Number of actions X Number of states in the batch X Number of features 
         action_heuristics = env.get_action_inputs(states)
 
-        for i in range(len(action_details)):
-            action_template = action_details[i][0] # Name of lifted action
-            eff_nodes = list(action_details[i][1]) # Effect nodes
-            arg_nodes = action_details[i][2] # Parameter nodes
+        for i in range(len(action_scores)):
+            template_num, arg_nodes, eff_nodes = env.instance_parser.get_action_nodes(i)
 
             global_embed = [global_features]
             # Sucessor state heuristics
@@ -176,33 +172,31 @@ class SymNet3(tf.keras.Model):
                 global_embed.append(action_heuristics[i])
             global_embed = tf.concat(global_embed, axis=-1) if len(global_embed) > 1 else global_embed[0]
 
-            arg_node_embed = global_embed
             if len(arg_nodes) == 0:  # Unparametrized action
+                arg_node_embed = global_embed
                 global_embed = None
-            elif len(eff_nodes) > 0:
-                # Number of states in the batch X number of affected nodes X node embed size 
-                eff_node_embedding = self.filter_nodes(batch_size, eff_nodes, node_embedding)
-                eff_node_embedding = tf.reshape(eff_node_embedding, [batch_size, len(eff_nodes), self.node_embed_dim])
-                # Max Pool: Number of states in the batch X 1 X node embed size 
-                eff_embed_pooled = tf.reduce_max(eff_node_embedding, axis=1)
-                # Number of states in the batch X node embed size 
-                eff_embed_pooled = tf.reshape(eff_embed_pooled, [batch_size, self.node_embed_dim]) 
+            elif eff_nodes is None:
+                # Removed DBN or never affects any node
+                arg_node_embed = self.filter_nodes(batch_size, arg_nodes, node_embedding)
+            else:
+                # Template affects some node
+                if len(eff_nodes) > 0:
+                    # Number of states in the batch X number of affected nodes X node embed size 
+                    eff_node_embedding = self.filter_nodes(batch_size, eff_nodes, node_embedding)
+                    eff_node_embedding = tf.reshape(eff_node_embedding, [batch_size, len(eff_nodes), self.node_embed_dim])
+                    # Max Pool: Number of states in the batch X 1 X node embed size 
+                    eff_embed_pooled = tf.reduce_max(eff_node_embedding, axis=1)
+                    # Number of states in the batch X node embed size 
+                    eff_embed_pooled = tf.reshape(eff_embed_pooled, [batch_size, self.node_embed_dim]) 
+                else: # Affects no nodes but has parameters
+                    # Padding
+                    eff_embed_pooled = tf.zeros([batch_size, self.node_embed_dim], tf.float64)
+                    #arg_embedding_list = [tf.reshape(node_embedding[:, inp, :], [batch_size, self.node_embed_dim]) for inp in arg_nodes]
+                    #arg_embed = tf.concat(arg_embedding_list + [eff_embed_pooled], tf.float64)], axis= 1)
                 # Number of arg nodes X number of states in the batch X node embed size 
                 arg_node_embed = self.filter_nodes(batch_size, arg_nodes, node_embedding, [eff_embed_pooled])
-            elif not env.instance_parser.remove_dbn: # Select embeddings of nodes
-                # Wildfire case; Treat as NOOP
-                if action_affects[action_template]: # IF wildfire
-                    action_template = action_details[0][0]
-                    global_embed = None
-                else:
-                    padding = tf.zeros([batch_size, self.node_embed_dim], tf.float64)
-                    #arg_embedding_list = [tf.reshape(node_embedding[:, inp, :], [batch_size, self.node_embed_dim]) for inp in arg_nodes]
-                    #arg_embed = tf.concat(arg_embedding_list + [padding], tf.float64)], axis= 1)
-                    arg_node_embed = self.filter_nodes(batch_size, arg_nodes, node_embedding, [padding])
-            else:
-                arg_node_embed = self.filter_nodes(batch_size, arg_nodes, node_embedding)
 
-            action_scores[i] = self.action_decoders[action_template]([arg_node_embed, global_embed, training])
+            action_scores[i] = self.action_decoders[template_num]([arg_node_embed, global_embed, training])
 
         return tf.concat(action_scores, axis=-1)
 

@@ -11,31 +11,6 @@ if parent_dir_path not in sys.path:
 
 from multi_train.supervised import *
 
-evaluator = TrainEvaluator()
-def validate_async(policy_monitor):
-    num_episodes = my_config.num_validation_episodes
-    all_args = {
-        env.get_instance_num(): (policy_monitor.network, [env], num_episodes, i) 
-            for i, env in enumerate(policy_monitor.envs)
-    }
-    results_all_instances = evaluator.evaluate_all(all_args)
-    ep_log = []
-    means = []
-    for env in policy_monitor.envs:
-        results = results_all_instances[env.get_instance_num()]
-        mean_creward = results["creward_means"][0]
-        ep_crewards = results["ep_crewards"][0]
-        ep_lengths = results["ep_lengths"][0]
-        ep_times = results["ep_times"][0]
-        ep_log.append((env, ep_crewards, ep_lengths, ep_times))
-        means.append(mean_creward)
-    return means, ep_log
-
-def validate(policy_monitor):
-    results = policy_monitor.eval_policy(num_episodes=my_config.num_validation_episodes)
-    ep_log = zip(policy_monitor.envs, results["ep_crewards"], results["ep_lengths"], results["ep_times"])
-    return results["creward_means"], ep_log
-
 # Performs one network update from the given batch (x, y). 
 # Returns two values the policy loss and the aux loss (None if not enabled).
 # @tf.function
@@ -60,7 +35,7 @@ def train_step(network, x, y, env, loss_fn, optimizer, multiplier=0.0):
         grads_of_policynet = tf.clip_by_global_norm(grads_of_policynet, my_config.grad_clip_value)
 
         optimizer.apply_gradients(zip(grads_of_policynet[0], network.trainable_variables))
-        return policynet_loss, aux_loss
+        return float(policynet_loss), float(aux_loss)
 
     else:
         with tf.GradientTape() as policynet_tape:
@@ -70,7 +45,7 @@ def train_step(network, x, y, env, loss_fn, optimizer, multiplier=0.0):
         grads_of_policynet = tf.clip_by_global_norm(grads_of_policynet, my_config.grad_clip_value)
 
         optimizer.apply_gradients(zip(grads_of_policynet[0], network.trainable_variables))
-        return policynet_loss, None
+        return float(policynet_loss), None
 
 # Trains for the given number of epochs.
 # Each epoch uses the entire dataset of each instance to perform updates.
@@ -92,6 +67,8 @@ def train(model_dir, ckpt_dir, log_file=None):
     train_envs = helper.make_envs(train_instances)
     print("Envs created.")
 
+    evaluator = TrainEvaluator(my_config.num_threads)
+
     network, model_factory = evaluator.create_model_factory(ckpt_dir, train_envs[0])
 
     # Load weights
@@ -102,11 +79,12 @@ def train(model_dir, ckpt_dir, log_file=None):
         print("Loaded model from checkpoint: " + str(model_factory.ckpt_manager.latest_checkpoint))
         step = network.trained_steps.numpy()
         start_epoch = network.trained_epochs.numpy()
+        print("Trained epochs:", start_epoch)
 
     policy_monitor = evaluator.create_policy_monitor(helper.make_envs(val_instances), network)
     print("Created policy monitor.")
 
-    #validate_async(policy_monitor)
+    evaluator.validate(policy_monitor)
 
     # SUPERVISED TRAINING STARTS
     # Training dataset
@@ -114,17 +92,18 @@ def train(model_dir, ckpt_dir, log_file=None):
     dataset_ob = SupervisedDataset(train_envs, batch_size)
     print("Loaded datasets.")
 
-    sys.exit(0)
-
     # Loss Function
     loss_fn = tf.keras.losses.BinaryCrossentropy(from_logits=False)
     grad_clip_value = my_config.grad_clip_value
     best_val_reward = -float('inf')
     best_ckpt = ""
     ckpt_log = []
-    for epoch in range(start_epoch, my_config.train_epochs):
+    for epoch in range(start_epoch, my_config.train_ckpts * my_config.ckpt_freq):
         print("\n\n------Start of epoch %d" % (epoch,))
+        network.trained_epochs.assign(epoch)
         for env, states, actions in dataset_ob:
+            ins = env.get_instance_num()
+            
             # Get samples from the current instance's dataset
             total_size = len(states)
             cur_loc = 0
@@ -161,19 +140,17 @@ def train(model_dir, ckpt_dir, log_file=None):
                 step += 1
                 network.trained_steps.assign(step)
 
-            ins = env.get_instance_num()
             if my_config.add_aux_loss:
-                print("Instance %d \t| Total steps: %d | Imitation loss: %.4f | KL loss: %.4f | KL multiplier: %.4f" % (ins, step-1, float(loss_value), float(aux_value), multiplier))
+                print("Instance %s \t| Total steps: %d | Imitation loss: %.4f | KL loss: %.4f | KL multiplier: %.4f" % (ins, step-1, loss_value, aux_value, multiplier))
             else:
-                print("Instance %d \t| Total steps: %d | Imitation loss: %.4f" % (ins, step-1, float(loss_value)))
+                print("Instance %s \t| Total steps: %d | Imitation loss: %.4f" % (ins, step-1, loss_value))
         
-        network.trained_epochs.assign(epoch)
 
         # Validation
         if (epoch % my_config.ckpt_freq) == my_config.ckpt_freq-1:
             save_path = model_factory.save_ckpt()
             time.sleep(5)
-            crewards, ep_log = validate_async(policy_monitor)
+            crewards, ep_log = evaluator.validate(policy_monitor)
             if log_file is not None:
                 helper.log_checkpoint_rewards(log_file, crewards, model_factory.get_ckpt_num())
             # Log best and current mean total rewards.
@@ -197,16 +174,16 @@ def train(model_dir, ckpt_dir, log_file=None):
     for env in train_envs + policy_monitor.envs:
         env.close()
 
-if __name__ == '__main__':
-    config_file = sys.argv[1] if len(sys.argv) > 1 else None
+def main(config_file):
     helper.load_config(config_file)
-    evaluator.num_threads = my_config.num_threads 
-    
     model_dir, ckpt_dir, log_file = helper.get_model_dir(config_file, create=True)
     if my_config.restore_config:
         helper.restore_settings(model_dir)
-
-    print("Domain: ", my_config.domain)
-    print("Model dir: ", my_config.model_dir)
-    print(my_config.train_instance, my_config.test_instance)
+    #print("Domain: ", my_config.domain)
+    #print("Model dir: ", my_config.model_dir)
+    #print(my_config.train_instance, my_config.test_instance)
     train(model_dir, ckpt_dir, log_file)
+
+if __name__ == '__main__':
+    config_file = sys.argv[1] if len(sys.argv) > 1 else None
+    main(config_file)

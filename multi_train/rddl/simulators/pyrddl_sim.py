@@ -4,63 +4,67 @@ from ..simulator import RDDLSimulator
 
 class PyRDDLSimulator(RDDLSimulator):
 
-	def __init__(self, instance_parser):
+	def __init__(self, instance_parser, truncate_episodes):
 		super().__init__(instance_parser, truncate_episodes)
 		self._env = RDDLEnv(instance_parser.domain_file, instance_parser.instance_file)
-		self.num_vars = instance_parser.num_state_vars
-		self.action_names = instance_parser.num_to_action
-		self.var_numbers = instance_parser.state_to_num
+		self._action_keys = [rddl_str_to_gym_key(a) for a in instance_parser.num_to_action[1:]]
+		self._var_numbers = {rddl_str_to_gym_key(v): i for v, i in instance_parser.state_to_num.items()}
+		self._num_vars = instance_parser.num_state_vars
 
-	def _set_state(self, state: tuple):
+	def _set_internal_state(self, state: tuple):
 		# 1. Access the underlying simulator state dictionary
 		# Keys are string representations of the grounded fluents
 		internal_state = self._env._simulator._state
 		# 2. Manually overwrite specific state fluents
-		for rddl_str, i in self.var_numbers.items():
-			gym_key = rddl_str_to_gym_key(rddl_str)
+		for gym_key, i in self._var_numbers.items():
 			internal_state[gym_key] = state[i]
 
-	def _gym_obs_to_tuple(self, obs):
-		s = [0] * self.num_vars
+	def _gym_obs_to_tuple(self, obs: dict) -> tuple:
+		s = [0] * len(self._var_numbers)
 		for gym_key, val in obs.items():
-			rddl_str = gym_key_to_rddl_str(gym_key)
-			i = self.var_numbers[rddl_str]
-			s[i] = val
+			if gym_key in self._var_numbers:
+				i = self._var_numbers[gym_key]
+				if isinstance(val, bool):
+					s[i] = 1.0 if val else 0.0
+				else:
+					s[i] = float(val)
 		return tuple(s)
 
-	def _step_wrap(self, action_var: int):
-		rddl_str = self.action_names[action_var]
-		gym_key = rddl_str_to_gym_key(rddl_str)
-		obs, reward, terminated, truncated, _ = self._env.step(gym_key)
-		s = self._gym_obs_to_tuple(obs)
-		if self._tstep > self.horizon:
-			truncated = True
-		if self.termination_id >= 0 and s[self.termination_id] == 1:
-			terminated = True
-			reward *= self.horizon - self._tstep + 2
-		return s, reward, terminated or truncated
+	def _num_to_gym_action(self, action_var: int):
+		action = {key: False for key in self._action_keys}
+		if action_var > 0:
+			gym_key = self._action_keys[action_var-1]
+			action[gym_key] = True
+		return action
 
-	def lookahead(self, state: tuple, action_var: int):
-		self._set_state(state)
-		s, r, done = self._step_wrap(action_var)
-		self._set_state(self._state)
-		return s, r, done
+	def _step_wrap(self, action_var: int) -> tuple[tuple, float, bool, bool]:
+		action = self._num_to_gym_action(action_var)
+		obs, reward, terminated, truncated, _ = self._env.step(action)
+		state = self._gym_obs_to_tuple(obs)
+		terminated2, truncated2, steps = self._is_done(state, self._tstep + 1)
+		return state, reward * (1 + steps), terminated or terminated2, truncated or truncated2
 
-	def step(self, action_var):
-		self._tstep = self._tstep + 1
-		s, r, done = self._step_wrap(action_var)
-		self._state = s
-		return s, r, done
-
-	def reset(self, state: tuple) -> tuple:
-		self._tstep = 1
+	def reset_state(self, state: tuple = None) -> tuple[tuple, bool, bool]:
 		obs, _ = self._env.reset()
 		if state is None:
-			self._state = self._gym_obs_to_tuple(obs)
+			state = self._gym_obs_to_tuple(obs)
 		else:
-			self._state = state
-			self._set_state(state)
-		return self._state, False
+			self._set_internal_state(state)
+		return super().reset_state(state)
+
+	def lookahead(self, state: tuple, action_var: int):
+		self._set_internal_state(state)
+		state, reward, terminated, truncated = self._step_wrap(action_var)
+		self._set_internal_state(self._state)
+		return state, reward, terminated, truncated
+
+	def transition(self, action_var: int) -> tuple[tuple, float, bool, bool]:
+		self._state, reward, terminated, truncated = self._step_wrap(action_var)
+		self._tstep = self._tstep + 1
+		return self._state, reward, terminated, truncated
+
+	def close(self):
+		self._env.close()
 
 
 def rddl_str_to_gym_key(rddl_string: str) -> str:

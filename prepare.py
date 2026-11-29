@@ -50,6 +50,8 @@ def parse_arguments():
 		choices=["debug", "ippc1", "ippc2", "ippc3", "det2", "det3", "lr", "extra", ""])
 	parser.add_argument("--verbose", help="print more stuff",
 		action="store_true")
+	parser.add_argument("--no_venv",       help="run locally instead of using the symnet venv",
+		action="store_true")
 	args = parser.parse_args()
 	args.run_all = not (args.generate or args.parse or args.plan or args.heuristics or args.datasets)
 	return args
@@ -116,7 +118,7 @@ def precompute_heuristics(first_inst, last_inst, domains, skip=False, verbose=Fa
 		save_folder = os.path.join("data", "heuristics", d)
 		os.makedirs("data/heuristics/" + d, exist_ok=True)
 		print("Computing heuristics for " + d + "...")
-		cmd = ["python3", "-u", "heuristics/compute_heuristics.py", d, "", "-a", "-f", "lmca"]
+		cmd = ["python3", "-u", "heuristics/compute_heuristics.py", d, "", "-a", "-f", "lmca", "lmc"]
 		for i in range(first_inst, last_inst+1):
 			if skip and os.path.exists(os.path.join(save_folder, f"{i}.csv")):
 				print(f"Skipped instance {i}")

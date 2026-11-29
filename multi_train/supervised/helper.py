@@ -1,9 +1,9 @@
-import os, sys, shutil
+import os, sys, shutil, csv
 import numpy as np
 from datetime import datetime
 
 from heuristics import setup_planner_wrappers, get_planner_wrapper
-from multi_train.envs import simulators
+from multi_train.rddl import simulators
 from multi_train.networks.symnet3 import InstanceGraph, GraphEnv
 from . import my_config
 from . import symnet3_config
@@ -51,8 +51,7 @@ def make_envs(instances):
 		planner_wrapper = None
 		if my_config.heuristics:
 			problem = my_config.domain + "_inst_mdp__" + instance
-			ppddl_file = os.path.join(graph.domain_folder, "ppddl", problem + ".ppddl")
-			planner_wrapper = get_planner_wrapper(ppddl_file, problem, 
+			planner_wrapper = get_planner_wrapper(graph.domain_folder, problem, 
 				my_config.heuristics, graph)
 			h_file = os.path.join(my_config.heuristics_dataset_folder,
 				my_config.domain, 
@@ -115,7 +114,7 @@ def restore_settings(model_dir):
 
 def get_model_dir(config_file, create=False):
 	model_name = f"{my_config.domain}_{my_config.exp_description}"
-	model_dir = os.path.abspath(os.path.join("..", "..", my_config.model_dir, model_name))
+	model_dir = os.path.abspath(os.path.join(my_config.model_dir, model_name))
 	checkpoint_dir = os.path.join(model_dir, "checkpoints")
 	#train_summary_path = os.path.join(model_dir, "train_summaries")
 	#val_summary_path = os.path.join(model_dir, "val_summaries")
@@ -132,7 +131,8 @@ def get_model_dir(config_file, create=False):
 	else:
 		if not os.path.exists(checkpoint_dir):
 			print("Model does not exist: " + checkpoint_dir)
-			exit(-1)
+			print("Using random policy.")
+			return None, None, None
 	return model_dir, checkpoint_dir, log_file
 
 def log_checkpoint_rewards(log_file, creward_means, ckpt):
@@ -168,11 +168,17 @@ def find_best_checkpoint(log_file):
 def write_checkpoint_results(save_path, ckpt_log, ep_log):
     # Log loss and total rewards.
     with open(save_path + "_losses.csv", 'w') as f:
-        f.write("epoch\tins\ttime\tloss\n")
-        for (e, ins, t, loss) in ckpt_log:
-            f.write(f"{e}\t{ins}\t{t}\t{loss}\n")
+        writer = csv.writer(f, delimiter="\t")
+        writer.writerow(["epoch", "ins", "time", "loss"])
+        writer.writerows(ckpt_log)
     with open(save_path + "_rewards.csv", 'w') as f:
-        f.write("ins\treward\tlength\ttime\n")
+        writer = csv.writer(f, delimiter="\t")
+        writer.writerow(["ins", "reward", "len", "time"])
         for (env, crewards, lengths, times) in ep_log:
-            for r, l, t in zip(crewards, lengths, times):
-                f.write(f"{env.get_instance_num()}\t{r}\t{l}\t{t}\n")
+        	writer.writerows([(env.get_instance_num(), r, l, t) for r, l, t in zip(crewards, lengths, times)])
+
+def write_test_results(csv_file, log):
+    with open(csv_file, 'a', newline='') as f:
+        writer = csv.writer(f, delimiter="\t")
+        writer.writerow(["ins", "mean", "std"] + [f"ep{i+1:02}" for i in range(my_config.num_testing_episodes)] )
+        writer.writerows(log)

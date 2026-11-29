@@ -1,7 +1,8 @@
 domain ex_blocksworld_mdp {
 
     requirements = {
-        reward-deterministic
+        reward-deterministic,
+        constrained-state
     };
 
     types {
@@ -30,50 +31,44 @@ domain ex_blocksworld_mdp {
         detonated-on-table(block)        : { state-fluent, bool, default = false };
         // block ?b1 detonated when placed on ?b2 (this destroyed ?b2)
         detonated-on-block(block, block) : { state-fluent, bool, default = false };
-
-        // Hack for parsers that don't recognize the "termination" keyword
-        termination : {state-fluent, bool, default = false};
-        
     };
 
     cpfs {
 
-        termination' = ~(exists_{?b1 : block, ?b2 : block} [ GOAL-ON(?b1, ?b2) ^ ~on(?b1, ?b2) ]);
-
         on'(?b1, ?b2) =
-            if ( (put-on-block(?b1, ?b2) ^ holding(?b1) ^ clear(?b2) ^ ~(exists_{?y : block} [ detonated-on-block(?y, ?b2) ]) ^ (?b1 ~= ?b2)) )
+            if ( put-on-block(?b1, ?b2) )
             then true
-            else if ( (pick-up(?b1, ?b2) ^ emptyhand ^ clear(?b1) ^ on(?b1, ?b2) ^ ~(exists_{?y : block} [ detonated-on-block(?y, ?b1) ])) )
+            else if ( pick-up(?b1, ?b2) )
                  then false
                  else on(?b1, ?b2);
 
         on-table'(?b) =
-            if ( (put-down(?b) ^ holding(?b) ^ ~(exists_{?y : block} [ detonated-on-table(?y) ])) )
+            if ( put-down(?b) )
             then true
-            else if ( (pick-up-from-table(?b) ^ emptyhand ^ clear(?b) ^ on-table(?b) ^ ~(exists_{?y : block} [ detonated-on-block(?y, ?b) ])) )
+            else if ( pick-up-from-table(?b) )
                  then false
                  else on-table(?b);
 
         clear'(?b) =
-            if ( exists_{?b1 : block} [ (pick-up(?b1, ?b) ^ emptyhand ^ clear(?b1) ^ on(?b1, ?b) ^ ~(exists_{?y : block} [ detonated-on-block(?y, ?b1) ])) ] )
+            if ( exists_{?b1 : block} [ pick-up(?b1, ?b) ] )
             then true
-            else if ( exists_{?b1 : block} [ (put-on-block(?b1, ?b) ^ holding(?b1) ^ clear(?b) ^ ~(exists_{?y : block} [ detonated-on-block(?y, ?b) ]) ^ (?b1 ~= ?b)) ] )
+            else if ( exists_{?b1 : block} [ put-on-block(?b1, ?b) ] )
                  then false
                  else clear(?b);
 
         holding'(?b) =
-            if ( (exists_{?b2 : block} [ (pick-up(?b, ?b2) ^ emptyhand ^ clear(?b) ^ on(?b, ?b2) ^ ~(exists_{?y : block} [ detonated-on-block(?y, ?b) ])) ]) | (pick-up-from-table(?b) ^ emptyhand ^ clear(?b) ^ on-table(?b) ^ ~(exists_{?y : block} [ detonated-on-block(?y, ?b) ])) )
+            if ( (exists_{?b2 : block} [ pick-up(?b, ?b2) ]) | pick-up-from-table(?b) )
             then true
-            else if ( (put-down(?b) ^ holding(?b) ^ ~(exists_{?y : block} [ detonated-on-table(?y) ])) | (exists_{?b2 : block} [ (put-on-block(?b, ?b2) ^ holding(?b) ^ clear(?b2) ^ ~(exists_{?y : block} [ detonated-on-block(?y, ?b2) ]) ^ (?b ~= ?b2)) ]) )
+            else if ( put-down(?b) | (exists_{?b2 : block} [ put-on-block(?b, ?b2) ]) )
                  then false
                  else holding(?b);
 
         emptyhand' =
-            if ( (exists_{?b1 : block, ?b2 : block} [ (pick-up(?b1, ?b2) ^ emptyhand ^ clear(?b1) ^ on(?b1, ?b2) ^ ~(exists_{?y : block} [ detonated-on-block(?y, ?b1) ])) ])
-                 | (exists_{?b : block} [ (pick-up-from-table(?b) ^ emptyhand ^ clear(?b) ^ on-table(?b) ^ ~(exists_{?y : block} [ detonated-on-block(?y, ?b) ])) ]) )
+            if ( (exists_{?b1 : block, ?b2 : block} [ pick-up(?b1, ?b2) ])
+                 | (exists_{?b : block} [ pick-up-from-table(?b) ]) )
             then false
-            else if ( (exists_{?b : block} [ (put-down(?b) ^ holding(?b) ^ ~(exists_{?y : block} [ detonated-on-table(?y) ])) ])
-                      | (exists_{?b1 : block, ?b2 : block} [ (put-on-block(?b1, ?b2) ^ holding(?b1) ^ clear(?b2) ^ ~(exists_{?y : block} [ detonated-on-block(?y, ?b2) ]) ^ (?b1 ~= ?b2)) ]) )
+            else if ( (exists_{?b : block} [ put-down(?b) ])
+                      | (exists_{?b1 : block, ?b2 : block} [ put-on-block(?b1, ?b2) ]) )
                  then true
                  else emptyhand;
 
@@ -82,7 +77,7 @@ domain ex_blocksworld_mdp {
         detonated-on-table'(?b) =
             if ( detonated-on-table(?b) )
             then true
-            else if ( (put-down(?b) ^ holding(?b) ^ ~(exists_{?y : block} [ detonated-on-table(?y) ])) ^ (~detonated-on-table(?b) ^ ~(exists_{?y : block} [ detonated-on-block(?b, ?y) ])) )
+            else if ( put-down(?b) ^ (~detonated-on-table(?b) ^ ~(exists_{?y : block} [ detonated-on-block(?b, ?y) ])) )
                  then Bernoulli(0.4)
                  else false;
 
@@ -91,10 +86,31 @@ domain ex_blocksworld_mdp {
         detonated-on-block'(?b1, ?b2) =
             if ( detonated-on-block(?b1, ?b2) )
             then true
-            else if ( (put-on-block(?b1, ?b2) ^ holding(?b1) ^ clear(?b2) ^ ~(exists_{?y : block} [ detonated-on-block(?y, ?b2) ]) ^ (?b1 ~= ?b2)) ^ (~detonated-on-table(?b1) ^ ~(exists_{?y : block} [ detonated-on-block(?b1, ?y) ])) )
+            else if ( put-on-block(?b1, ?b2) ^ (~detonated-on-table(?b1) ^ ~(exists_{?y : block} [ detonated-on-block(?b1, ?y) ])) )
                  then Bernoulli(0.1)
                  else false;
     };
 
+    state-action-constraints {
+
+        forall_{?b1 : block, ?b2 : block} [
+            pick-up(?b1, ?b2) => ( emptyhand ^ clear(?b1) ^ on(?b1, ?b2) ^ ~(exists_{?y : block} [ detonated-on-block(?y, ?b1) ]) )
+        ];
+
+        forall_{?b : block} [
+            pick-up-from-table(?b) => ( emptyhand ^ clear(?b) ^ on-table(?b) ^ ~(exists_{?y : block} [ detonated-on-block(?y, ?b) ]) )
+        ];
+
+        forall_{?b : block} [
+            put-down(?b) => ( holding(?b) ^ ~(exists_{?y : block} [ detonated-on-table(?y) ]) )
+        ];
+
+        forall_{?b1 : block, ?b2 : block} [
+            put-on-block(?b1, ?b2) => ( holding(?b1) ^ clear(?b2) ^ ~(exists_{?y : block} [ detonated-on-block(?y, ?b2) ]) ^ (?b1 ~= ?b2) )
+        ];
+    };
+
     reward = -(exists_{?b1 : block, ?b2 : block} [ GOAL-ON(?b1, ?b2) ^ ~on(?b1, ?b2) ]);
+    //reward = sum_{?b1 : block, ?b2 : block} [ GOAL-ON(?b1, ?b2) ^ on(?b1, ?b2) ];
+
 }

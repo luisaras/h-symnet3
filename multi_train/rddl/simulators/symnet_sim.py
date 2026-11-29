@@ -25,7 +25,7 @@ def revert_stdout():
 	os.dup2(_oldstdout_fno, 1)
 
 
-class ClibRDDLSimulator(RDDLSimulator):
+class SymNetRDDLSimulator(RDDLSimulator):
 
 	def __init__(self, instance_parser, truncate_episodes):
 		super().__init__(instance_parser, truncate_episodes)
@@ -40,9 +40,9 @@ class ClibRDDLSimulator(RDDLSimulator):
 			raise FileNotFoundError("Failed to copy lib file to: " + lib_copy_path)
 		print("Copied rddlsim library: " + lib_path)
 
-		self.simlib = ctypes.CDLL(lib_copy_path)
+		self._simlib = ctypes.CDLL(lib_copy_path)
 		print("Loaded rddlsim library.")
-		self.simlib.step.restype = ctypes.c_double
+		self._simlib.step.restype = ctypes.c_double
 
 		if silent_parsing:
 			with stdout_lock:
@@ -57,7 +57,7 @@ class ClibRDDLSimulator(RDDLSimulator):
 		parsed_instance_file_byteobject = file.encode()
 		parsed_instance_file_ctype = ctypes.create_string_buffer(parsed_instance_file_byteobject, len(parsed_instance_file_byteobject))
 		try:
-			self.simlib.parse(parsed_instance_file_ctype.value)
+			self._simlib.parse(parsed_instance_file_ctype.value)
 		except Exception as e:
 			print("Error with the rddl sim library: ")
 			print(e)
@@ -67,49 +67,21 @@ class ClibRDDLSimulator(RDDLSimulator):
 		array = (ctypes.c_double * len(s))(*s) # C array
 		action = (ctypes.c_int)(a)
 		# Call Simulator
-		reward = self.simlib.step(array, len(s), action)
+		reward = self._simlib.step(array, len(s), action)
 		#state = np.array(array, dtype=np.int8)
 		return tuple(array), reward
 
-	# Returns if it's a terminal state and how many missing steps until horizon
-	def _is_done(self, s: tuple) -> tuple[bool, int]:
-		if self._tstep > self.horizon:
-			return True, 0
-		elif self.termination_id >= 0:
-			if s[self.termination_id] == 1:
-				return True, self.horizon - self._tstep + 1
-		return False, 0
-
-	def seed(self, seed=None):
-		self.np_random, seed = seeding.np_random(seed)
-		return [seed]
-
-	def reset(self, state: tuple = None) -> tuple[tuple, bool]:
-		self._tstep = 1  # current time step
+	def reset_state(self, state: tuple = None) -> tuple[tuple, bool, bool]:
 		if state is None:
 			state = self.initial_state
-		self._state = state
-		done, _ = self._is_done(state)
-		return state, done
+		return super().reset_state(state)
 
 	def lookahead(self, state: tuple, action_var: int) -> tuple[tuple, float, bool]:
 		next_state, reward = self._get_next_state(state, action_var)
-		done, steps = self._is_done(self._state)
-		if done: # Only works for 0-reward goal
-			reward *= (1 + steps)
-		return next_state, reward, done
-
-	def step(self, action_var: int) -> tuple[tuple, float, bool]:
-		# Convert state and action to c-types
-		self._state, reward = self._get_next_state(self._state, action_var)
-		# Advance time step
-		self._tstep = self._tstep + 1
-		done, steps = self._is_done(self._state)
-		if done: # Only works for 0-reward goal
-			reward *= (1 + steps)
-		return self._state, reward, done
+		terminated, truncated, steps = self._is_done(next_state, self._tstep + 1)
+		return next_state, reward * (1 + steps), terminated, truncated
 
 	def close(self):
-		self.simlib = None
+		self._simlib = None
 		print("RDDL SIM CLOSED")
 

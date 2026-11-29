@@ -9,7 +9,7 @@ if root_path not in sys.path:
 	sys.path = [root_path] + sys.path
 
 from heuristics import *
-from multi_train.envs import InstanceParser
+from multi_train.rddl import InstanceParser
 
 def parse_arguments():
 	parser = argparse.ArgumentParser()
@@ -51,7 +51,7 @@ if __name__ == '__main__':
 		states = read_prost_states(data_file)
 		#planner_exts = get_planner_wrapper(ppddl_file, problem, state_heuristics, action_heuristics, instance_parser).server.service
 
-	planner_exts = PlannerExtensions([ppddl_file], problem, state_heuristics, action_heuristics, actions)
+	planner_exts = SSiPPInterface([ppddl_file], problem, state_heuristics, action_heuristics, actions)
 	print("Computing heuristics for " + problem + "...", flush=True)
 	results = compute_all_heuristics(states, planner_exts, index_map, state_heuristics, action_heuristics)	
 	if args.append:

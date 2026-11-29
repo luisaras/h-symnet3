@@ -4,8 +4,6 @@
 import sys, os, io, ast, argparse, subprocess
 from pathlib import Path
 
-MODEL_DIR = os.path.join("multi_train", "supervised", "models") 
-
 def parse_arguments():
 	formatter = lambda prog: argparse.ArgumentDefaultsHelpFormatter(
 		prog, max_help_position=38
@@ -19,16 +17,17 @@ def parse_arguments():
 	parser.add_argument("-m", "--model", help="model type",
 		default="standard")
 	parser.add_argument("-d", "--model_dir", help="model directory",
-		default=MODEL_DIR)
+		default="models")
 	parser.add_argument("-w", "--n_workers", help="number of eval workers", 
 		type=int, default=1)
-	parser.add_argument("-e", "--epochs", help="train epochs (if none, it will only test trained models)", 
+	parser.add_argument("-t", "--train", help="number of train checkpoints (if none, it will only test trained models)\n" +
+											  "the total number of epochs is the number of checkpoints time the checkpoint frequency (10)", 
 		type=int, default=None)
 	parser.add_argument("-r", "--restore", help="load from (specified or last) checkpoint instead of training from scratch",
 		nargs="?", default="", const="-1")
 	parser.add_argument("-f", "--heuristics", help="heuristic features (lmc, hadd, hmax)",
 		nargs="*", default=[])
-	parser.add_argument("-n", "--n_samples", help="number of successor state samples",
+	parser.add_argument("-x", "--n_samples", help="number of successor state samples",
 		type=int, default=0)
 	parser.add_argument("-s", "--setting",  help='"debug": for quick sanity tests (uses debug instances)\n' +
 												 '"local": for local tests (uses fewer instances)\n' +
@@ -42,6 +41,8 @@ def parse_arguments():
 	parser.add_argument("--lr",          help="for long-range tests",
 		action="store_true")
 	parser.add_argument("--ippc",          help="for long-range tests",
+		action="store_true")
+	parser.add_argument("--no_venv",       help="run locally instead of using the symnet venv",
 		action="store_true")
 	args = parser.parse_args()
 	return args
@@ -89,7 +90,8 @@ def symnet3_env_cmd(cwd="."):
 
 
 def run_symnet3_env(cmd, cwd="."):
-	cmd = symnet3_env_cmd(cwd) + cmd
+	env_cmd = symnet3_env_cmd(cwd)
+	cmd = env_cmd + cmd
 	try:
 		#process = subprocess.run(cmd)
 		#if process.stdout:
@@ -130,21 +132,30 @@ if __name__ == "__main__":
 	args = parse_arguments()
 
 	i = get_setting_instances(args.setting)
+	if args.model == "lmc":
+		args.heuristics = ["lmc"]
+	elif args.model == "lmca":
+		args.heuristics = ["lmc", "lmca"]
+
 	args.model = args.setting + "_" + args.model
 	train_instances = f"range({i[0]}, {i[1]})"
 	val_instances = f"range({i[1]}, {i[2]})"
 	test_instances = f"range({i[2]}, {i[3]})"
+
 	if args.n_samples >= 1:
 		args.model += "-x" + str(args.n_samples)
 
-	with open(os.path.join("multi_train", "temp_config.py"), "w") as file:
+	py_dir = os.path.join("multi_train", "supervised")
+	config_file = "temp_config.py"
+	
+	with open(os.path.join(py_dir, config_file), "w") as file:
 		file.write(f"domain = '{args.domain}'\n")
 		file.write(f"setting = '{args.setting}'\n")
 		file.write(f"model_dir = '{args.model_dir}'\n")
-		if args.epochs:
+		if args.train:
 			file.write(f"test_instance = ','.join([str(i) for i in {val_instances}])\n")
 			file.write(f"train_instance = ','.join([str(i) for i in {train_instances}])\n")
-			file.write(f"train_epochs = {args.epochs}\n")
+			file.write(f"train_ckpts = {args.train}\n")
 		else:
 			file.write(f"train_instance = ''\n")
 			file.write(f"test_instance = ','.join([str(i) for i in {test_instances}])\n")
@@ -174,11 +185,9 @@ if __name__ == "__main__":
 		file.write(f"heuristic_samples = {args.n_samples}\n")
 		file.write(f"num_threads = {args.n_workers}\n")
 
-	py_dir = os.path.join("multi_train", "supervised")
-	config_path = os.path.join("..", "temp_config.py")
-	if args.epochs:
-		cmd = ["python3", "train.py", config_path]
+	script_file = "train.py" if args.train else "test.py"
+	cmd = ["python3", script_file, config_file]
+	if args.no_venv: 
+		print(" ".join(["cd", py_dir, ";"] + cmd))
 	else:
-		cmd = ["python3", "test.py", config_path]
-	run_symnet3_env(cmd, py_dir)
-	#os.remove(os.path.join("multi_train", "temp_config.py"))
+		run_symnet3_env(cmd, py_dir)

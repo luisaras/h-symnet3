@@ -3,9 +3,9 @@ import numpy as np
 import tensorflow as tf
 import networkx as nx
 
-from multi_train.envs import InstanceEnv
+from multi_train.rddl import Env
 
-class GraphEnv(InstanceEnv):
+class GraphEnv(Env):
 	def __init__(self, simulator, graph, planner_wrapper=None, 
 			repeat_graph_nf=True, use_type_encoding=True, heuristic_samples=1, prune_actions=False):
 		super().__init__(simulator, graph)
@@ -24,8 +24,6 @@ class GraphEnv(InstanceEnv):
 		else:
 			self.nf_features = nf_features
 			self.graph_nf_features = graph.unpara_nf_valuess
-		# Action data
-		self.num_action_nodes = self.get_num_action_nodes()
 		# Adjacency matrices
 		self.adjacency_mats = []
 		for i, adj_list in enumerate(graph.adjacency_lists): # One list per layer
@@ -49,14 +47,9 @@ class GraphEnv(InstanceEnv):
 		self._cache_masks = None
 
 	def close(self):
-		self.sim.close()
+		super().close()
 		if self.planner_wrapper is not None:
 			self.planner_wrapper.close()
-
-    #def get_node_feature_dim(self):
-		#state, _ = self.envs[0].reset()
-		#_, node_features, graph_features, _ = self.get_parsed_state([state], 0)
-		#return node_features.shape[-1]
 
 	def get_distance_mask(self):
 		if self._cache_masks is None:
@@ -73,7 +66,7 @@ class GraphEnv(InstanceEnv):
 			# Compute shortest distance on the first adjacency
 			graph = nx.from_dict_of_lists(self.instance_parser.adjacency_lists[0], create_using=nx.DiGraph)
 			distance_dict = dict(nx.all_pairs_shortest_path_length(graph))
-			num_nodes = self.get_num_nodes()
+			num_nodes = self.instance_parser.num_nodes
 			distance_mat = np.zeros((1, num_nodes, num_nodes))
 			for i in range(distance_mat.shape[1]):
 				for j in range(distance_mat.shape[2]):
@@ -136,33 +129,7 @@ class GraphEnv(InstanceEnv):
 	def get_random_fluent_node():
 		return np.random.randint(0, len(self.instance_parser.fluent_nodes)-1)
 
-	def get_action_details(self):
-		return self.instance_parser.detailed_action
-
-	def get_action_affects(self):
-		return self.instance_parser.action_affects
-
-	def get_num_action_types(self):
-		return self.instance_parser.num_types_action
-
-	def get_num_adjacency_list(self):
-		return len(self.instance_parser.adjacency_lists)
-
-	def get_num_edge_types(self):
-		if self.instance_parser.split_dbn:
-			return len(self.instance_parser.dbn_edge_types_to_idx)
-		else:
-			return None
-
-	def get_feature_dims(self):
-		node_dim = self.instance_parser.fluent_feature_dims + self.instance_parser.nonfluent_feature_dims
-		graph_dim = self.instance_parser.graph_fluent_feature_dims + 1
-		if self.graph_nf_features is None:
-			return node_dim + self.instance_parser.graph_nonfluent_feature_dims, graph_dim
-		else:
-			return node_dim, graph_dim + self.instance_parser.graph_nonfluent_feature_dims
-
-	# Actions
+	# Policy
 
 	def select_random_action(self, state) -> int:
 		if self.prune_actions:
@@ -171,7 +138,7 @@ class GraphEnv(InstanceEnv):
 			i = np.random.randint(0, tf.shape(actions)[0])
 			return actions[i].numpy()
 		else:
-			return np.random.randint(0, self.get_num_actions())
+			return super().select_random_action(state)
 
 	def select_best_action(self, state, scores) -> int:
 		if self.prune_actions:
@@ -192,17 +159,6 @@ class GraphEnv(InstanceEnv):
 		# TODO
 		return tf.ones([self.get_num_actions()])
 
-	def get_num_action_nodes(self):  # Number of nodes corresponding to state variable tuples
-		return len(self.instance_parser.extended_node_dict) - len(self.instance_parser.node_dict)
-
-	def get_num_nodes(self):
-		return self.instance_parser.num_nodes
-
-	def get_num_graph_fluents(self):
-		return len(self.instance_parser.unpara_state_names)
-
-	def get_graph_type(self):
-		return self.instance_parser.graph_type
 
 #@tf.function
 def prune_probs(probs, mask, axis=0):

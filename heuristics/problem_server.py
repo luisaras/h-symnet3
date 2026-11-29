@@ -17,7 +17,7 @@ try:
 except ImportError:
     kernprof = None
 
-from .ssipp_interface import PlannerExtensions
+from .ssipp_interface import SSiPPInterface
 
 
 def _has_profile():
@@ -62,7 +62,7 @@ def make_problem_service(config):
                 if self.initialised:
                  return "Can't double-init"
                 try:
-                    self.p = PlannerExtensions(config.pddl_files, config.init_problem_name, config.state_heuristics, config.action_heuristics, config.actions)
+                    self.p = SSiPPInterface(config.pddl_files, config.init_problem_name, config.state_heuristics, config.action_heuristics, config.actions)
                     self.initialised = True
                     return None
                 except:
@@ -108,7 +108,7 @@ def make_problem_service(config):
 
         def on_connect(self, conn):
             # we let the initialiser run later, so that it can execute
-            # asynchronously (starting up PlannerExtensions & Planner is
+            # asynchronously (starting up SSiPPInterface & Planner is
             # expensive because it requires grounding the relevant problem)
             with lock:
                 if not hasattr(self, "p"):

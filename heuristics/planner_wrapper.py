@@ -12,14 +12,15 @@ def setup(wrapper_type, normalization):
 	NORMALIZATION = normalization
 
 wrapper_dict_lock = threading.Lock()
-def get_planner_wrapper(ppddl_file, instance_name, heuristic_names, instance_parser):
+def get_planner_wrapper(domain_folder, instance_name, heuristic_names, instance_parser):
 	if instance_name in wrappers:
 		return wrappers[instance_name]
 	else:
+		ppddl_file = os.path.join(domain_folder, "ppddl", instance_name + ".ppddl")
 		state_h_names, action_h_names = split_heuristic_names(heuristic_names)
 		kwargs = {
 			"instance_name": instance_name,
-			"state_heuristics": state_h_names, 
+			"state_heuristics": state_h_names,
 			"action_heuristics": action_h_names,
 			"instance_parser": instance_parser
 		}
@@ -54,7 +55,7 @@ def unflatten(l, n):
 	return [l[i * k + min(i, m) : (i + 1) * k + min(i + 1, m)] for i in range(n)]
 
 def symnet2ssipp_action(action: str):
-	return action.replace("(", "-").replace(")", "-")
+	return action.replace(",", " ").replace("(", " ").replace(")", "")
 
 
 def symnet2ssipp_state(state: list, var_names):
@@ -64,7 +65,7 @@ def symnet2ssipp_state(state: list, var_names):
 	# Prop format: "fluent_name arg1 arg2 argN" 
 	format_props = []
 	for i, val in enumerate(state):
-		if val == 1 and var_names[i] != "termination":
+		if val == 1 and var_names[i] != "terminated":
 			# format: fluent_name(arg1,args2,argN)
 			var = var_names[i].replace("(", " ").replace(")", "").replace(",", " ")
 			format_props.append(var)

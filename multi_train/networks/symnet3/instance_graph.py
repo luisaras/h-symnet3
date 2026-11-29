@@ -9,7 +9,7 @@ from functools import partial
 from copy import deepcopy
 from tabulate import tabulate
 
-from multi_train.envs import InstanceParser 
+from multi_train.rddl import InstanceParser 
 
 class InstanceGraph(InstanceParser):
     def __init__(self, domain="navigation", instance="1", benchmark_folder="",
@@ -23,6 +23,7 @@ class InstanceGraph(InstanceParser):
         self.merged_model = merged_model # Add new edges between new nodes for non-fluents and gnd objects
         self.split_dbn = split_dbn # Add layer of type edges (one layer for each type pair of connected nodes)
         
+        self.unpara_fluents = set() # contains the name of unparameterised state fluents
         self.objects_in_instance_file_gnd = set(self.object_name_to_type.keys())
         self.build_graph()
         self.objects_in_instance_file_to_num_gnd = {i:self.node_dict[i] for i in sorted(self.objects_in_instance_file_gnd)}
@@ -123,10 +124,6 @@ class InstanceGraph(InstanceParser):
                     self.para_state_of_objects_nf_values[node][-1] = float(c.split("=")[-1].strip(";"))
         # Vishal End: Add non-fluent values again due to adding new nodes.
 
-
-        self.num_graph_action = 1  # The no operation action (directly acts on the graph)
-        self.num_parameter_actions = 0
-
         self.nf_features = [None] * len(self.node_dict)  # NF Features for each node
         # for key, item in self.para_state_of_objects_nf_values.items():
         for key, i in self.node_dict.items():
@@ -141,62 +138,27 @@ class InstanceGraph(InstanceParser):
         for i, sn in enumerate(sorted(self.para_state_names)):
             self.fluent_state_dict[sn] = i  # State to index
 
-        self.num_graph_action = len(self.unpara_action_names) + 1  # No-operation + unparametrized actions
-        self.action_template_to_num = {}  # Action template to number mapping
-        for k, tp in enumerate(sorted(self.unpara_action_names)):
-            self.action_template_to_num[tp] = k + 1
-        for k, tp in enumerate(sorted(self.para_action_names)):
-            self.action_template_to_num[tp] = k + self.num_graph_action
-
-        self.num_to_action_template = {}
-        for k, tp in enumerate(sorted(self.unpara_action_names)):
-            self.num_to_action_template[k+1] = tp
-        for k, tp in enumerate(sorted(self.para_action_names)):
-            self.num_to_action_template[k+self.num_graph_action] = tp
-
-        self.detailed_action = {}
-
         # To see if any of the action of this type affects something
-        #self.action_affects = {self.action_template_to_num[i]:False for i in self.action_template_to_num.keys()}
-        self.action_affects = {i: False for i in self.action_template_to_num.values()}
-        
-        for node, arg, action_template in sorted(self.para_action_connections):  # ToObj, FromObj, FromVar
-            try:
-                ground_action = action_template + '(' + arg + ')'
-                action_num = self.action_to_num[ground_action]
-            except KeyError as e:
-                # Ground action not found
-                continue
-            template_num = self.action_template_to_num[action_template]
-            node_num = self.node_dict[node]
-            self.action_affects[template_num] = True
-            if not self.remove_dbn:
-                if action_num not in self.detailed_action.keys():
-                    self.detailed_action[action_num] = (template_num, set([node_num]), [])  # Details about that action (Action_num, what template, which node it infolunces)
-                else:
-                    self.detailed_action[action_num][1].add(node_num)
-            else:
-                if action_num not in self.detailed_action.keys():
-                    self.detailed_action[action_num] = (template_num, set(), [])
-
-            if len(self.detailed_action[action_num][2]) == 0:
-                for o in arg.split(","):
-                    self.detailed_action[action_num][2].append(self.node_dict[o])
-        self.detailed_action[0] = (0, set(), [])  # Unparameter action details
-        for k in sorted(self.action_to_num.keys()):
-            action_num = self.action_to_num[k]
-            if action_num not in self.detailed_action.keys():  # This action doesnt influnce any node
-                self.detailed_action[action_num] = (self.action_template_to_num[k.split("(")[0]], set(), [])
-                if "(" in k:
-                    for o in k.split("(")[1].split(")")[0].split(","):
-                        self.detailed_action[action_num][2].append(self.node_dict[o])
-                else:
-                    self.detailed_action[action_num] = (self.action_template_to_num[k], set(), [])
-        # Counting the number of types of actions
-        self.num_types_action = -1
-        for action_template, _, _ in self.detailed_action.values():
-            self.num_types_action = max(self.num_types_action, action_template)
-        self.num_types_action += 1
+        #self.templates_with_effects = {self.action_template_to_num[i]:False for i in self.action_template_to_num.keys()}
+        self.templates_with_effects = set()
+        self.action_effect_nodes = {}
+        if not self.remove_dbn:
+            for node, arg, action_template in sorted(self.para_action_connections):  # ToObj, FromObj, FromVar
+                try:
+                    ground_action = action_template + '(' + arg + ')'
+                    action_num = self.action_to_num[ground_action]
+                except KeyError as e:
+                    # Ground action not found
+                    continue
+                if action_num not in self.action_effect_nodes:
+                    self.templates_with_effects.add(self.action_templates[action_num])
+                    self.action_effect_nodes[action_num] = set()
+                node_num = self.node_dict[node]
+                self.action_effect_nodes[action_num].add(node_num)
+            for k, v in list(self.action_effect_nodes.items()):
+                self.action_effect_nodes[k] = tuple(v)
+            self.action_effect_nodes[0] = tuple()
+        self.action_arg_nodes = [[self.node_dict[o] for o in p] for p in self.action_params]
 
         # Building adjacency lists
         self.build_adjacency_lists()
@@ -218,8 +180,6 @@ class InstanceGraph(InstanceParser):
                 self.extended_detailed_action[action_num] = (
                 self.action_template_to_num[action_template], self.extended_node_dict[action_obj], -1)
         self.extended_detailed_action[0] = (0, -1)
-
-        self.action_to_num['noop()'] = 0
         
         print("Graph built")
 
@@ -440,14 +400,32 @@ class InstanceGraph(InstanceParser):
             elif self.use_only_first_adj:
                 self.adjacency_lists = [self.adjacency_lists[0]]
 
+    # Net Params
+
+    def get_num_edge_types(self):
+        if self.split_dbn:
+            return len(self.dbn_edge_types_to_idx)
+        else:
+            return None
+
+    def get_num_action_templates(self):
+        return len(self.action_template_to_num)
+
+    def get_num_adjacency_list(self):
+        return len(self.adjacency_lists)
+
+    # Net Input
+
     def get_fluent_features(self, state: tuple) -> list:  # Given a vector of the state, build feature vector for each fluents
         # For all fluents for all possible nodes in the dbn
         f_features = [[0] * self.fluent_feature_dims for _ in range(len(self.node_dict))]  
 
         if len(self.unpara_fluents) != 0:
-            for (i, st) in enumerate(sorted(self.unpara_fluents)):
+            for i, st in enumerate(sorted(self.unpara_fluents)):
                 var_num = self.state_to_num[st]
-                f_features[:, -i - 1] = state[var_num]
+                value = state[var_num]
+                for row in f_features:
+                    row[-i - 1] = value
 
         for st in self.para_state_names:  # For each fluent
             for node in self.state_object_names:  # For each parameter of the fluent (a vertex in the graph - rememberd dbn)
@@ -471,6 +449,18 @@ class InstanceGraph(InstanceParser):
         gf.append(self.horizon)
         return gf
 
+    def get_action_nodes(self, action_num):
+        template_num = self.action_templates[action_num] # Name of lifted action
+        arg_nodes = self.action_arg_nodes[action_num] # Parameter nodes
+        if template_num in self.templates_with_effects:
+            if action_num in self.action_effect_nodes:
+                eff_nodes = self.action_effect_nodes[action_num] # Effect nodes
+            else:
+                eff_nodes = self.action_effect_nodes[0] # empty tuple
+        else:
+            eff_nodes = None
+        return template_num, arg_nodes, eff_nodes
+
     def get_embedding_repr(self, embeddings):  # Assuming a single embedding (batch_size = 1)
         embeddings = np.array(embeddings)
         embeddings = np.around(embeddings, decimals=2)[0]
@@ -478,6 +468,3 @@ class InstanceGraph(InstanceParser):
         for node in sorted(self.state_object_names):
             toReturn += node + " " + str(list(embeddings[self.node_dict[node]])) + "\n"
         return toReturn
-
-    def get_node_dict(self):
-        return self.node_dict

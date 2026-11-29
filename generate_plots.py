@@ -9,34 +9,36 @@ import matplotlib.pyplot as plt
 plt.rcParams.update({'svg.fonttype': 'none'})  # keep text as text in SVG
 
 METHODS = {"standard": "Baseline", 
-	"lmc": "LM-Cut (state only)", 
-	"lmc-x5": "LM-Cut (N=5)",
-	"lmca": "LM-Cut (ASNet)",
+	"lmc": "w/ LM-Cut (state only)", 
+	"lmc-x5": "w/ LM-Cut (N=5)",
+	"lmca": "w/ LM-Cut (ASNet)",
 	#"lmc-x10": "LM-Cut (N=10)",
 	#"lmc-norm0": "LM-Cut (H-norm)", 
 	#"lmc-norm1": "LM-Cut (norm)"
 }
 METHODS_DET = {"standard": "Baseline", 
-	"lmc": "LM-Cut (state only)", 
-	"lmc-x1": "LM-Cut (N=1)",
-	"lmca": "LM-Cut (ASNet)",
+	"lmc": "w/ LM-Cut (state only)", 
+	"lmc-x1": "w/ LM-Cut (N=1)",
+	"lmca": "w/ LM-Cut (ASNet)",
 	#"lmc-norm0": "LM-Cut (H-norm)", 
 	#"lmc-norm1": "LM-Cut (norm)"
 }
 DOMAINS = {
-	#"navigation_ippc1": "Nav (small)", 
+	"navigation_ippc1": "Nav (small)", 
 	"navigation_ippc2": "Nav (medium)", 
 	"navigation_det2": "Det Nav (medium)", 
-	#"sysadmin": "SysAdmin",
-	#"academic_advising": "Academic Advising"
+	"navigation_debug": "Debug Nav", 
+	"sysadmin": "SysAdmin",
+	"academic_advising": "Academic Advising",
+	"ex_blocksworld": "Exploding BlocksWorld"
 }
 
 FOLDER_TEMPLATE = "{domain}_{method}"
 LOSSES_TEMPLATE = "ckpt-{ckpt}_losses.csv"
 REWARDS_TEMPLATE = "ckpt-{ckpt}_rewards.csv"
 
-EPOCHS = 20 # number of epochs before each evaluation round
-TEST_INSTANCES = 10
+EPOCHS = 10 # number of epochs before each evaluation round
+TEST_INSTANCES = 1
 
 def parse_arguments():
 	formatter = lambda prog: argparse.ArgumentDefaultsHelpFormatter(
@@ -67,10 +69,10 @@ def read_data(root, ckpt, domain):
 	min_reward = float("inf")
 	max_loss = float("-inf")
 	min_loss = float("inf")
-	for method in (METHODS_DET if "det" in domain else METHODS).keys():
+	for method in (METHODS_DET if "det" in domain or "navigation_debug" in domain else METHODS).keys():
 		folder = os.path.join(root, FOLDER_TEMPLATE.format(domain=domain, method=method), 'checkpoints')
 		if not os.path.exists(folder):
-			print(f"Method not tested for domain {domain}: {method}")
+			print(f"Method not tested: {folder}")
 			continue
 		episodes = []
 		losses = []
@@ -88,15 +90,15 @@ def read_data(root, ckpt, domain):
 		min_reward = min(min_reward, df_episodes["reward"].min())
 		max_loss = max(max_loss, df_losses["loss"].max())
 		min_loss = min(min_loss, df_losses["loss"].min())
-		val_results = os.path.join(root, FOLDER_TEMPLATE.format(domain=domain, method=method), 'results.csv')
-		if os.path.exists(val_results):
-			with open(val_results, "r", encoding="utf-8") as f:
+		test_results = os.path.join(root, FOLDER_TEMPLATE.format(domain=domain, method=method), 'results.csv')
+		if os.path.exists(test_results):
+			with open(test_results, "r", encoding="utf-8") as f:
 				total_lines = sum(1 for _ in f)
-			df_val = pd.read_csv(val_results, delimiter=",", skiprows=lambda x: x > 0 and x < (total_lines - 10))
+			df_test = pd.read_csv(test_results, delimiter="\t", skiprows=lambda x: x > 0 and x < (total_lines - TEST_INSTANCES))
 		else:
-			print(f"Need to eval: " + val_results)
-			df_val = None
-		method_dfs[method] = (df_episodes, df_losses, df_val)
+			print(f"Need to eval: " + test_results)
+			df_test = None
+		method_dfs[method] = (df_episodes, df_losses, df_test)
 	return method_dfs, (min_reward, max_reward, min_loss, max_loss)
 
 
@@ -104,7 +106,7 @@ def generate_all_plots(root: str, out_dir: str, ckpt: int, domain: str, ext: str
 	method_dfs, ylims = read_data(root, ckpt, domain)
 	df_avg_episodes_all = []
 	methods = []
-	for (method, (df_episodes, df_losses, df_val)) in method_dfs.items():
+	for (method, (df_episodes, df_losses, df_test)) in method_dfs.items():
 		df_avg_episodes = df_episodes.groupby("epoch").mean().reset_index()
 		df_avg_losses = df_losses.groupby("epoch").mean().reset_index()
 
@@ -123,24 +125,28 @@ def generate_all_plots(root: str, out_dir: str, ckpt: int, domain: str, ext: str
 		# Average eval time
 		eval_time = float(df_avg_episodes["time"].iloc[-1])
 
-		val_result = "-"
-		if df_val is not None:
-			val_result = df_val["Mean Rewards"].mean()
+		test_result = "-"
+		if df_test is not None:
+			# Mean over all envs
+			print(df_test)
+			test_mean = f"{df_test["mean"].mean():6.2f}"
+			test_std = f"{df_test["std"].mean():6.2f}"
+			test_result = test_mean + "+-" + test_std
 
 		methods.append({
 			'method': method,
-			'best_avg_reward': best_avg_reward,
-			'converged_epoch': conv_epoch,
-			'train_time': train_time,
-			'eval_time': eval_time,
-			'val_result': val_result
+			'best_avg_reward': f"{best_avg_reward:6.2f}",
+			'converged_epoch': f"{conv_epoch:6.2f}",
+			'train_time': f"{train_time:6.2f}",
+			'eval_time': f"{eval_time:6.2f}",
+			'test_result': test_result
 		})
 
 	plot_combined_learning_curve(out_dir, df_avg_episodes_all, domain, ext, ylims)
 
 	df_methods = pd.DataFrame(methods)
 	path = os.path.join(out_dir, f'{domain}.csv')
-	df_methods.to_csv(path, index=False)
+	df_methods.to_csv(path, index=False, sep="\t")
 	print('\nSaved comparison table to', path)
 	print('\nSummary:')
 	print(df_methods.to_string(index=False))
@@ -154,8 +160,6 @@ def plot_combined_learning_curve(out_dir: str, df_avg_episodes_all: list, domain
 	#ep_epochs = range(1, (len(episodes)+1) * EPOCHS, EPOCHS)
 	total_epochs = df_avg_episodes_all[0][1]["epoch"].max()
 
-	label = (METHODS_DET if "det" in domain else METHODS)[method]
-
 	# Axis x
 	fig, ax = plt.subplots(figsize=(4,4))
 	ax.set_xlabel('Epochs')
@@ -165,6 +169,7 @@ def plot_combined_learning_curve(out_dir: str, df_avg_episodes_all: list, domain
 	ax.set_ylabel('Average Cumulative Reward')
 	ax.set_ylim(ylims[0], ylims[1])
 	for method, df_avg_episodes in df_avg_episodes_all:
+		label = (METHODS_DET if "det" in domain or "navigation_debug" == domain else METHODS)[method]
 		ax.plot(df_avg_episodes["epoch"], df_avg_episodes["reward"], linewidth=1.5, label=label)
 
 	ax.set_title(f'{DOMAINS[domain]} - All Methods')
@@ -181,7 +186,6 @@ def plot_learning_curve(out_dir: str, df_avg_episodes, df_avg_losses, method: st
 	#ep_episodes = [df['reward'].mean() for df in episodes]
 	#ep_epochs = range(1, (len(episodes)+1) * EPOCHS, EPOCHS)
 	total_epochs = df_avg_losses["epoch"].max()
-
 	# Axis x
 	fig, ax = plt.subplots(figsize=(4,4))
 	ax.set_xlabel('Epochs')
@@ -203,7 +207,7 @@ def plot_learning_curve(out_dir: str, df_avg_episodes, df_avg_losses, method: st
 	ax.set_ylim(ylims[2], ylims[3])
 	ax.plot(df_avg_losses["epoch"], df_avg_losses["loss"], alpha=0.5, linewidth=1, color=color)
 
-	label = (METHODS_DET if "det" in domain else METHODS)[method]
+	label = (METHODS_DET if "det" in domain or "navigation_debug" == domain else METHODS)[method]
 	ax.set_title(f'{label} - {DOMAINS[domain]}')
 	ax.grid(True, linestyle=':', linewidth=0.5)
 	#ax.legend(loc='best')

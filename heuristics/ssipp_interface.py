@@ -90,7 +90,6 @@ class LMCutDataGenerator:
 			if ssipp_action in self._action_map:
 				continue
 			for idx, action in enumerate(self._actions):
-				print(action, ssipp_action)
 				if action in ssipp_action:
 					self._action_map[ssipp_action] = idx
 
@@ -154,7 +153,7 @@ class ActionCountDataGenerator:
         return aux_data_2d
 
 
-class PlannerExtensions(object):
+class SSiPPInterface(object):
 	"""Wrapper to hold references to SSiPP and MDPSim modules, and references
 	to the relevant loaded problems (like the old ModuleSandbox). Mostly
 	keeping this because it makes it convenient to pass stuff around, as I
@@ -191,10 +190,10 @@ class PlannerExtensions(object):
 		self._state_heuristics = []
 		self._action_heuristics = []
 		for h in state_heuristics:
-			name = PlannerExtensions.state_heur_map[h]
+			name = SSiPPInterface.state_heur_map[h]
 			self._state_heuristics.append(StateHeuristic(weak_ref_to(self), name))
 		for h in action_heuristics:
-			HeuristicClass = PlannerExtensions.action_heur_map[h]
+			HeuristicClass = SSiPPInterface.action_heur_map[h]
 			self._action_heuristics.append(HeuristicClass(weak_ref_to(self), actions))
 		self._cache_state = dict()
 		self._cache_action = dict()
@@ -243,10 +242,10 @@ class PlannerExtensions(object):
 def num_heuristic_features(heuristic_names):
 	total = 0
 	for h in heuristic_names:
-		if h in PlannerExtensions.state_heur_map:
+		if h in SSiPPInterface.state_heur_map:
 			total += 1
 		else:
-			c = PlannerExtensions.action_heur_map[h]
+			c = SSiPPInterface.action_heur_map[h]
 			total += c.DIM
 	return total
 
@@ -254,7 +253,7 @@ def split_heuristic_names(heuristic_names):
 	state_heur = []
 	action_heur = []
 	for name in heuristic_names:
-		if name in PlannerExtensions.state_heur_map:
+		if name in SSiPPInterface.state_heur_map:
 			state_heur.append(name)
 		else:
 			action_heur.append(name)

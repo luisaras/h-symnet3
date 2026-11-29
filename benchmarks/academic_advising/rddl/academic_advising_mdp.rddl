@@ -48,7 +48,7 @@ domain academic_advising_mdp {
     takeCourse(course)   : { action-fluent, bool, default = false };
 
     // Hack for parsers that don't recognize the "termination" keyword
-    termination : {state-fluent, bool, default = false};
+    terminated : {state-fluent, bool, default = false};
 
   };
 
@@ -72,7 +72,7 @@ domain academic_advising_mdp {
 	
 	  taken'(?c) = taken(?c) | takeCourse(?c);
 
-    termination' = forall_{?c : course} [PROGRAM_REQUIREMENT(?c) => passed(?c)];
+    terminated' = forall_{?c : course} [PROGRAM_REQUIREMENT(?c) => passed(?c)];
 
   };
 

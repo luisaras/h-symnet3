@@ -10,7 +10,12 @@ class PolicyMonitor(object):
 		#self.graph_file = os.path.abspath(os.path.join(graph_file, "graphs"))
 		self.graph_file = None
 
-	def simulate(self, env, policy, num_episodes=5, cache_actions=True):
+	# Default policy: random action
+	def policy(self, env, state):
+		return env.select_random_action(state)
+
+	# Simulate one env.
+	def simulate(self, env, num_episodes=5, cache_actions=True):
 		if self._verbose:
 			print("env = %d" % env.get_instance_num())
 		env_crewards = []
@@ -24,13 +29,14 @@ class PolicyMonitor(object):
 
 		for j in tqdm(range(num_episodes), desc=f'Simulating Env {env.get_instance_num()}'):
 			state_action_cache = {}  # Caches actions so that a forward pass is not done each time
-			initial_state, done = env.sim.reset()
+			initial_state, terminated, truncated = env.sim.reset_state()
 			state = initial_state
 			episode_reward = 0.0
 			length = 0
 			episode_start = time.time()
-			print("----------------------------\n\n") if self._verbose else None
-			while not done:
+			if self._verbose:
+				print("----------------------------\n\n") 
+			while not (terminated or truncated):
 				#  Update file name for plotting
 				if self.graph_file is not None:
 					image_name = os.path.abspath(os.path.join(dir_name, f"{length}.png"))
@@ -38,13 +44,13 @@ class PolicyMonitor(object):
 				if state in state_action_cache:
 					action = state_action_cache[state]
 				else:
-					action = policy(env, state)
+					action = self.policy(env, state)
 					if cache_actions:
 						state_action_cache[state] = action
 				# Env step
-				next_state, reward, done, _ = env.step(action)
+				next_state, reward, terminated, truncated, = env.sim.transition(action)
 				if self._verbose:
-					print("Episode: ", length)
+					print("Timestep: ", length)
 					state_str = env.get_state_str(state)
 					print("State: " + state_str)
 					action_str = env.get_action_str(action)
@@ -61,7 +67,8 @@ class PolicyMonitor(object):
 
 		return env_crewards, env_lengths, env_times
 
-	def simulate_all(self, policy, num_episodes=5, cache_actions=True):
+	# Simulate all envs.
+	def eval_policy(self, num_episodes=5, cache_actions=True):
 		start_time = time.time()
 		mean_times = []
 		mean_crewards = []
@@ -73,7 +80,7 @@ class PolicyMonitor(object):
 		times = []
 
 		for env in self.envs:
-			env_crewards, env_lengths, env_times = self.simulate(env, policy, num_episodes, cache_actions)
+			env_crewards, env_lengths, env_times = self.simulate(env, num_episodes, cache_actions)
 			# Store this env's states
 			crewards.append(env_crewards)
 			lengths.append(env_lengths)
@@ -111,7 +118,3 @@ class PolicyMonitor(object):
 			ep_times=times,
 		)
 		return results
-
-	def eval_policy(self, num_episodes=5, cache_actions=True):
-		policy = lambda env, state: env.select_random_action(state)
-		return self.simulate_all(policy, num_episodes, cache_actions)

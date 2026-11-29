@@ -28,7 +28,7 @@ def run_new_server_single(args_i):
 	# Create temp folder for instance
 	instance = f'{args_i.domain}_inst_mdp__{args_i.instances[0]}'
 	domain = f'{args_i.domain}_mdp'
-	folder = "temp_" + instance
+	folder = "prost_" + instance
 	os.makedirs(folder, exist_ok=True)
 	shutil.copy(os.path.join(args_i.domain_folder, instance + ".rddl"), folder)
 	shutil.copy(os.path.join(args_i.domain_folder, domain + ".rddl"), folder)
