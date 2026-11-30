@@ -1,47 +1,53 @@
 from functools import reduce
 
 ex_blocksworld = {
-    'ex_blocksworld-train': [
+    'ex_blocksworld-ippc-train': [
         {'param_name': 'output-dir', 'type': str},
         {'param_name': 'instance-name', 'type': str},
-        {'param_name': 'n_blocks', 'type': int, 'min': 3, 'max': 7},
-        {'param_name': 'horizon', 'type': int, 'min': 40, 'max': 40},
-        {'param_name': 'discount', 'type': float, 'min': 1.0, 'max': 1.0},
+        {'param_name': 'n_blocks', 'type': int, 'min': 4, 'max': 6},
+        {'param_name': 'type', 'type': str, 'value': 'exploding'},
+        {'param_name': 'horizon', 'type': int, 'min': 10, 'max': 10},
     ],
-    'ex_blocksworld-val': [
+    'ex_blocksworld-ippc-val': [
         {'param_name': 'output-dir', 'type': str},
         {'param_name': 'instance-name', 'type': str},
-        {'param_name': 'n_blocks', 'type': int, 'min': 8, 'max': 10},
-        {'param_name': 'horizon', 'type': int, 'min': 80, 'max': 80},
+        {'param_name': 'n_blocks', 'type': int, 'min': 9, 'max': 9},
+        {'param_name': 'type', 'type': str, 'value': 'exploding'},
+        {'param_name': 'horizon', 'type': int, 'min': 20, 'max': 20},
     ],
-    'ex_blocksworld-test': [
+    'ex_blocksworld-ippc-test': [
         {'param_name': 'output-dir', 'type': str},
         {'param_name': 'instance-name', 'type': str},
-        {'param_name': 'n_blocks', 'type': int, 'min': 10, 'max': 13},
-        {'param_name': 'horizon', 'type': int, 'min': 120, 'max': 120},
+        {'param_name': 'n_blocks', 'type': int, 'min': 11, 'max': 20},
+        {'param_name': 'type', 'type': str, 'value': 'exploding'},
+        {'param_name': 'horizon', 'type': int, 'min': 30, 'max': 30},
     ],
     'ex_blocksworld-debug1': [
         {'param_name': 'output-dir', 'type': str},
         {'param_name': 'instance-name', 'type': str},
         {'param_name': 'n_blocks', 'type': int, 'min': 2, 'max': 2},
+        {'param_name': 'type', 'type': str, 'value': 'deterministic'},
         {'param_name': 'horizon', 'type': int, 'min': 10, 'max': 10},
     ],
     'ex_blocksworld-debug2': [
         {'param_name': 'output-dir', 'type': str},
         {'param_name': 'instance-name', 'type': str},
         {'param_name': 'n_blocks', 'type': int, 'min': 3, 'max': 3},
+        {'param_name': 'type', 'type': str, 'value': 'deterministic'},
         {'param_name': 'horizon', 'type': int, 'min': 10, 'max': 10},
     ],
     'ex_blocksworld-debug3': [
         {'param_name': 'output-dir', 'type': str},
         {'param_name': 'instance-name', 'type': str},
         {'param_name': 'n_blocks', 'type': int, 'min': 3, 'max': 3},
+        {'param_name': 'type', 'type': str, 'value': 'deterministic'},
         {'param_name': 'horizon', 'type': int, 'min': 10, 'max': 10},
     ],
     'ex_blocksworld-debug4': [
         {'param_name': 'output-dir', 'type': str},
         {'param_name': 'instance-name', 'type': str},
         {'param_name': 'n_blocks', 'type': int, 'min': 4, 'max': 4},
+        {'param_name': 'type', 'type': str, 'value': 'deterministic'},
         {'param_name': 'horizon', 'type': int, 'min': 10, 'max': 10},
     ],
 }

@@ -4,22 +4,40 @@
 
 ckpt=20
 
-# Exploding Blocksworld
+# Deterministic Exploding Blocksworld (debug)
 
 ./prepare.py ex_blocksworld --heuristics -s debug
 
 ## Train
 ./run.py ex_blocksworld -s debug -t $ckpt # Baseline
 ./run.py ex_blocksworld -s debug -t $ckpt -m lmc # State only 
-./run.py ex_blocksworld -s debug -t $ckpt -m lmc -x 5 # 5 Samples
+./run.py ex_blocksworld -s debug -t $ckpt -m lmc -x 1 # 5 Samples
 ./run.py ex_blocksworld -s debug -t $ckpt -m lmca
 ## Test
 ./run.py ex_blocksworld -s debug -r $ckpt # Baseline
 ./run.py ex_blocksworld -s debug -r $ckpt -m lmc # State only 
-./run.py ex_blocksworld -s debug -r $ckpt -m lmc -x 5 # 5 Samples
+./run.py ex_blocksworld -s debug -r $ckpt -m lmc -x 1 # 5 Samples
 ./run.py ex_blocksworld -s debug -r $ckpt -m lmca
 ## Print
-./te./generate_plots.py ex_blocksworld_debug -n $ckpt
+./generate_plots.py ex_blocksworld_debug -n $ckpt
+
+# Exploding Blocksworld
+
+#./prepare.py ex_blocksworld -s ippc1
+
+## Train
+#./run.py ex_blocksworld -s ippc1 -t $ckpt # Baseline
+#./run.py ex_blocksworld -s ippc1 -t $ckpt -m lmc # State only 
+#./run.py ex_blocksworld -s ippc1 -t $ckpt -m lmc -x 5 # 5 Samples
+#./run.py ex_blocksworld -s ippc1 -t $ckpt -m lmca
+## Test
+#./run.py ex_blocksworld -s ippc1 -r $ckpt # Baseline
+#./run.py ex_blocksworld -s ippc1 -r $ckpt -m lmc # State only 
+#./run.py ex_blocksworld -s ippc1 -r $ckpt -m lmc -x 5 # 5 Samples
+#./run.py ex_blocksworld -s ippc1 -r $ckpt -m lmca
+## Print
+#./generate_plots.py ex_blocksworld_debug -n $ckpt
+
 
 # Deterministic Nav
 

@@ -10,16 +10,10 @@ plt.rcParams.update({'svg.fonttype': 'none'})  # keep text as text in SVG
 
 METHODS = {"standard": "Baseline", 
 	"lmc": "w/ LM-Cut (state only)", 
+	"lmc-x1": "w/ LM-Cut (N=5)",
 	"lmc-x5": "w/ LM-Cut (N=5)",
 	"lmca": "w/ LM-Cut (ASNet)",
 	#"lmc-x10": "LM-Cut (N=10)",
-	#"lmc-norm0": "LM-Cut (H-norm)", 
-	#"lmc-norm1": "LM-Cut (norm)"
-}
-METHODS_DET = {"standard": "Baseline", 
-	"lmc": "w/ LM-Cut (state only)", 
-	"lmc-x1": "w/ LM-Cut (N=1)",
-	"lmca": "w/ LM-Cut (ASNet)",
 	#"lmc-norm0": "LM-Cut (H-norm)", 
 	#"lmc-norm1": "LM-Cut (norm)"
 }
@@ -30,12 +24,14 @@ DOMAINS = {
 	"navigation_debug": "Debug Nav", 
 	"sysadmin": "SysAdmin",
 	"academic_advising": "Academic Advising",
-	"ex_blocksworld": "Exploding BlocksWorld"
+	"ex_blocksworld_debug": "Ex. BlocksWorld"
 }
 
 FOLDER_TEMPLATE = "{domain}_{method}"
 LOSSES_TEMPLATE = "ckpt-{ckpt}_losses.csv"
 REWARDS_TEMPLATE = "ckpt-{ckpt}_rewards.csv"
+TEST_RESULTS_FILE = "results.csv"
+CKPT_FOLDER = "checkpoints"
 
 EPOCHS = 10 # number of epochs before each evaluation round
 TEST_INSTANCES = 1
@@ -51,9 +47,9 @@ def parse_arguments():
 	default_root = os.path.join('.', 'multi_train', 'supervised', 'models')
 	default_out_dir = os.path.join('.', 'plots')
 
-	parser.add_argument(	     'domains',	help="domain name (navigation, sysadmin)",
+	parser.add_argument(	     'domains',	help="domain name (navigation, sysadmin...) with setting (debug, ippc2, det2...)",
 		type=str, nargs="*")
-	parser.add_argument('-n',	  '--ckpt',	help="model's checkpoint number",
+	parser.add_argument('-t',	  '--ckpt',	help="model's checkpoint number",
 		type=int, default=100)
 	parser.add_argument('-r',	  '--root',	help='root folder containing the log folders',
 		type=str, default=default_root)
@@ -61,7 +57,10 @@ def parse_arguments():
 		type=str, default=default_out_dir)
 	parser.add_argument('-f',   '--format',	help='image format (png, jpg, svg, pdf)',
 		type=str, default="png")
-	return parser.parse_args()
+	args = parser.parse_args()
+	if len(args.domains) == 0:
+		args.domains = DOMAINS.keys()
+	return args
 
 def read_data(root, ckpt, domain):
 	method_dfs = {}
@@ -69,8 +68,8 @@ def read_data(root, ckpt, domain):
 	min_reward = float("inf")
 	max_loss = float("-inf")
 	min_loss = float("inf")
-	for method in (METHODS_DET if "det" in domain or "navigation_debug" in domain else METHODS).keys():
-		folder = os.path.join(root, FOLDER_TEMPLATE.format(domain=domain, method=method), 'checkpoints')
+	for method in METHODS.keys():
+		folder = os.path.join(root, FOLDER_TEMPLATE.format(domain=domain, method=method), CKPT_FOLDER)
 		if not os.path.exists(folder):
 			print(f"Method not tested: {folder}")
 			continue
@@ -90,7 +89,7 @@ def read_data(root, ckpt, domain):
 		min_reward = min(min_reward, df_episodes["reward"].min())
 		max_loss = max(max_loss, df_losses["loss"].max())
 		min_loss = min(min_loss, df_losses["loss"].min())
-		test_results = os.path.join(root, FOLDER_TEMPLATE.format(domain=domain, method=method), 'results.csv')
+		test_results = os.path.join(root, FOLDER_TEMPLATE.format(domain=domain, method=method), TEST_RESULTS_FILE)
 		if os.path.exists(test_results):
 			with open(test_results, "r", encoding="utf-8") as f:
 				total_lines = sum(1 for _ in f)
@@ -169,7 +168,7 @@ def plot_combined_learning_curve(out_dir: str, df_avg_episodes_all: list, domain
 	ax.set_ylabel('Average Cumulative Reward')
 	ax.set_ylim(ylims[0], ylims[1])
 	for method, df_avg_episodes in df_avg_episodes_all:
-		label = (METHODS_DET if "det" in domain or "navigation_debug" == domain else METHODS)[method]
+		label = METHODS[method]
 		ax.plot(df_avg_episodes["epoch"], df_avg_episodes["reward"], linewidth=1.5, label=label)
 
 	ax.set_title(f'{DOMAINS[domain]} - All Methods')
@@ -207,7 +206,7 @@ def plot_learning_curve(out_dir: str, df_avg_episodes, df_avg_losses, method: st
 	ax.set_ylim(ylims[2], ylims[3])
 	ax.plot(df_avg_losses["epoch"], df_avg_losses["loss"], alpha=0.5, linewidth=1, color=color)
 
-	label = (METHODS_DET if "det" in domain or "navigation_debug" == domain else METHODS)[method]
+	label = METHODS[method]
 	ax.set_title(f'{label} - {DOMAINS[domain]}')
 	ax.grid(True, linestyle=':', linewidth=0.5)
 	#ax.legend(loc='best')
@@ -273,6 +272,5 @@ def estimate_convergence(df_episodes, reported_best_reward=None):
 if __name__ == '__main__':
 	args = parse_arguments()
 	os.makedirs(args.out_dir, exist_ok=True)
-	domains = args.domains if len(args.domains) > 0 else DOMAINS.keys()
-	for domain in domains:
+	for domain in args.domains:
 		generate_all_plots(args.root, args.out_dir, args.ckpt, domain, args.format)
