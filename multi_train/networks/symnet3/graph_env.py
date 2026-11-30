@@ -12,8 +12,8 @@ class GraphEnv(Env):
 		self.heuristic_samples = heuristic_samples
 		self.prune_actions = prune_actions
 		# Nonfluents
-		nf_features = tf.convert_to_tensor(graph.nf_features, dtype=tf.double) # 2D array
-		graph_nf = tf.convert_to_tensor(graph.unpara_nf_values, dtype=tf.double) # 1D array
+		nf_features = tf.convert_to_tensor(graph.node_nf_features, dtype=tf.double) # 2D array
+		graph_nf = tf.convert_to_tensor(graph.graph_nf_features, dtype=tf.double) # 1D array
 		if repeat_graph_nf:
 			num_samples = tf.shape(nf_features)[0]
 			# Add non-fluent values again due to adding new nodes.
@@ -85,7 +85,7 @@ class GraphEnv(Env):
 
 	def get_processed_input(self, states) -> tf.Tensor:
 		def state2tensor(state):
-			features = self.instance_parser.get_fluent_features(state)
+			features = self.instance_parser.get_node_features(state)
 			tensors = [tf.convert_to_tensor(features, dtype=tf.double), self.nf_features]
 			if self.type_features is not None:
 				tensors.append(self.type_features)
@@ -94,7 +94,7 @@ class GraphEnv(Env):
 
 	def get_processed_graph_input(self, states) -> tf.Tensor:
 		def state2tensor(state):
-			features = self.instance_parser.get_graph_fluent_features(state)
+			features = self.instance_parser.get_graph_features(state)
 			if self.graph_nf_features is not None:
 				features.extend(self.graph_nf_features)
 			if self.planner_wrapper is not None:

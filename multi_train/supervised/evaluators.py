@@ -7,7 +7,7 @@ def get_net_args(graph):
 	args = {}
 	args["general_params"] = symnet3_config.general_params
 	args["se_params"] = symnet3_config.se_params
-	args["se_params"]["num_se"] = graph.get_num_adjacency_list()
+	args["se_params"]["num_se"] = graph.get_num_adjacency_lists()
 	args["se_params"]["num_edge_types"] = graph.get_num_edge_types()
 	args["ad_params"] = symnet3_config.ad_params
 	args["ad_params"]["num_action_templates"] = graph.get_num_action_templates()

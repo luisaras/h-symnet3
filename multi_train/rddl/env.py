@@ -33,7 +33,7 @@ class Env(object):
 		return [self.instance_parser.get_attr(name) for _ in range(batch_size)]
 
 	def get_num_actions(self):
-		return len(self.instance_parser.num_to_action)
+		return len(self.instance_parser.action_info)
 
 	def get_action_num(self, name) -> str:
 		if name == 'noop()': # PROST action
@@ -61,7 +61,7 @@ class Env(object):
 			return state_repr
 
 	def get_action_str(self, action_var):
-		return self.instance_parser.num_to_action[action_var]
+		return self.instance_parser.action_info[action_var][0]
 
 	def __str__(self):
 		return f"Env({self.instance_parser.domain}, {self.instance_parser.instance})"
