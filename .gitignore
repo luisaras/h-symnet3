@@ -7,6 +7,7 @@ benchmarks/*/parsed
 benchmarks/*/ppddl
 benchmarks/*/rddl/*_inst_mdp__*.rddl
 backup/
+*/*/plots/*.png
 
 # Trained models
 symnet3_data.zip
@@ -19,7 +20,6 @@ multi_train/supervised/models/
 # Temp files and logs
 temp_*/
 temp_config.py
-/plots/
 .keras/
 .myscript.exclusivelock
 .combined

@@ -180,5 +180,5 @@ def write_checkpoint_results(save_path, ckpt_log, ep_log):
 def write_test_results(csv_file, log):
     with open(csv_file, 'a', newline='') as f:
         writer = csv.writer(f, delimiter="\t")
-        writer.writerow(["ins", "mean", "std"] + [f"ep{i+1:02}" for i in range(my_config.num_testing_episodes)] )
+        writer.writerow(["ins", "mean", "std", "time"] + [f"ep{i+1:02}" for i in range(my_config.num_testing_episodes)] )
         writer.writerows(log)

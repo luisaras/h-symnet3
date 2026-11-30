@@ -81,7 +81,8 @@ class TestEvaluator(TrainEvaluator):
 			mean_creward = results["creward_means"][0]
 			std_creward = results["creward_stds"][0]
 			eps_crewards = results["ep_crewards"][0]
-			rows.append([ins, mean_creward, std_creward] + eps_crewards)
+			time_means = results["time_means"][0]
+			rows.append([ins, mean_creward, std_creward, time_means] + eps_crewards)
 		return rows
 
 	# Override.

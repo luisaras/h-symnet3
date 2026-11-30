@@ -27,6 +27,15 @@ DOMAINS = {
 	"ex_blocksworld_debug": "Ex. BlocksWorld"
 }
 
+TEST_INSTANCES = {
+	"debug": 1,
+	"det2": 10,
+	"ippc2": 10
+}
+
+ROOT = os.path.join('.', 'multi_train', 'supervised')
+MODEL_DIR = 'models'
+OUT_DIR = 'plots'
 FOLDER_TEMPLATE = "{domain}_{method}"
 LOSSES_TEMPLATE = "ckpt-{ckpt}_losses.csv"
 REWARDS_TEMPLATE = "ckpt-{ckpt}_rewards.csv"
@@ -34,7 +43,6 @@ TEST_RESULTS_FILE = "results.csv"
 CKPT_FOLDER = "checkpoints"
 
 EPOCHS = 10 # number of epochs before each evaluation round
-TEST_INSTANCES = 1
 
 def parse_arguments():
 	formatter = lambda prog: argparse.ArgumentDefaultsHelpFormatter(
@@ -44,17 +52,16 @@ def parse_arguments():
 		description="Generate plots from model training logs",
 		formatter_class=formatter,
 	)
-	default_root = os.path.join('.', 'multi_train', 'supervised', 'models')
-	default_out_dir = os.path.join('.', 'plots')
-
 	parser.add_argument(	     'domains',	help="domain name (navigation, sysadmin...) with setting (debug, ippc2, det2...)",
 		type=str, nargs="*")
 	parser.add_argument('-t',	  '--ckpt',	help="model's checkpoint number",
 		type=int, default=100)
-	parser.add_argument('-r',	  '--root',	help='root folder containing the log folders',
-		type=str, default=default_root)
+	parser.add_argument('-r',	  '--root',	help='root folder for output dir and model dir',
+		type=str, default=ROOT)
 	parser.add_argument('-o',  '--out_dir',	help='output directory for SVGs and CSV',
-		type=str, default=default_out_dir)
+		type=str, default=OUT_DIR)
+	parser.add_argument('-d',  '--model_dir',help='models directory for CSV logs',
+		type=str, default=MODEL_DIR)
 	parser.add_argument('-f',   '--format',	help='image format (png, jpg, svg, pdf)',
 		type=str, default="png")
 	args = parser.parse_args()
@@ -62,16 +69,16 @@ def parse_arguments():
 		args.domains = DOMAINS.keys()
 	return args
 
-def read_data(root, ckpt, domain):
+def read_data(input_dir, ckpt, domain):
 	method_dfs = {}
 	max_reward = float("-inf")
 	min_reward = float("inf")
 	max_loss = float("-inf")
 	min_loss = float("inf")
 	for method in METHODS.keys():
-		folder = os.path.join(root, FOLDER_TEMPLATE.format(domain=domain, method=method), CKPT_FOLDER)
+		folder = os.path.join(input_dir, FOLDER_TEMPLATE.format(domain=domain, method=method), CKPT_FOLDER)
 		if not os.path.exists(folder):
-			print(f"Method not tested: {folder}")
+			print("Model not trained: " + folder)
 			continue
 		episodes = []
 		losses = []
@@ -89,67 +96,81 @@ def read_data(root, ckpt, domain):
 		min_reward = min(min_reward, df_episodes["reward"].min())
 		max_loss = max(max_loss, df_losses["loss"].max())
 		min_loss = min(min_loss, df_losses["loss"].min())
-		test_results = os.path.join(root, FOLDER_TEMPLATE.format(domain=domain, method=method), TEST_RESULTS_FILE)
+		test_results = os.path.join(input_dir, FOLDER_TEMPLATE.format(domain=domain, method=method), TEST_RESULTS_FILE)
 		if os.path.exists(test_results):
 			with open(test_results, "r", encoding="utf-8") as f:
-				total_lines = sum(1 for _ in f)
-			df_test = pd.read_csv(test_results, delimiter="\t", skiprows=lambda x: x > 0 and x < (total_lines - TEST_INSTANCES))
+				header = [i for i, l in enumerate(f) if l.startswith("ins")][-1]
+			df_test = pd.read_csv(test_results, delimiter="\t", skiprows=lambda x: x > 0 and x < header + 1)
 		else:
-			print(f"Need to eval: " + test_results)
+			print(f"Model not tested: " + test_results)
 			df_test = None
 		method_dfs[method] = (df_episodes, df_losses, df_test)
 	return method_dfs, (min_reward, max_reward, min_loss, max_loss)
 
 
-def generate_all_plots(root: str, out_dir: str, ckpt: int, domain: str, ext: str):
-	method_dfs, ylims = read_data(root, ckpt, domain)
+def generate_all_plots(input_dir: str, out_dir: str, ckpt: int, domain: str, ext: str):
+	method_dfs, ylims = read_data(input_dir, ckpt, domain)
 	df_avg_episodes_all = []
 	methods = []
 	for (method, (df_episodes, df_losses, df_test)) in method_dfs.items():
-		df_avg_episodes = df_episodes.groupby("epoch").mean().reset_index()
-		df_avg_losses = df_losses.groupby("epoch").mean().reset_index()
+		try: 
+			df_avg_episodes = df_episodes.groupby("epoch").mean().reset_index()
+			df_avg_losses = df_losses.groupby("epoch").mean().reset_index()
 
-		plot_learning_curve(out_dir, df_avg_episodes, df_avg_losses, method, domain, ext, ylims)
-		df_avg_episodes_all.append((method, df_avg_episodes))
+			plot_learning_curve(out_dir, df_avg_episodes, df_avg_losses, method, domain, ext, ylims)
+			df_avg_episodes_all.append((method, df_avg_episodes))
 
-		# Determine best reward
-		best_avg_reward = float(df_avg_episodes["reward"].iloc[-1])
+			# Determine best reward
+			last_val_avg_reward = float(df_avg_episodes["reward"].iloc[-1])
 
-		# Determine convergence
-		conv_epoch = estimate_convergence(df_episodes, reported_best_reward=best_avg_reward)
+			# Determine convergence
+			conv_epoch = estimate_convergence(df_episodes, reported_best_reward=last_val_avg_reward)
 
-		# Total training time
-		train_time = float(df_losses["time"].sum())
+			# Total training time
+			train_time = float(df_losses["time"].sum())
 
-		# Average eval time
-		eval_time = float(df_avg_episodes["time"].iloc[-1])
+			# Average eval time
+			eval_time = float(df_avg_episodes["time"].iloc[-1])
 
-		test_result = "-"
-		if df_test is not None:
-			# Mean over all envs
-			print(df_test)
-			test_mean = f"{df_test["mean"].mean():6.2f}"
-			test_std = f"{df_test["std"].mean():6.2f}"
-			test_result = test_mean + "+-" + test_std
+			test_result = "-"
+			test_time = "-"
+			if df_test is not None:
+				# Mean over all envs
+				eps = [col for col in df_test.columns if "ep" in col]
+				test_means = df_test[eps].mean(axis=1)
+				test_stds = df_test[eps].std(axis=1)
+				test_mean = f"{test_means.mean():6.2f}"
+				test_std = f"{test_stds.mean():.2f}"
+				test_result = test_mean + "+-" + test_std
+				if "time" in df_test.columns:
+					test_time = f"{df_test["time"].mean():10.2f}"
 
-		methods.append({
-			'method': method,
-			'best_avg_reward': f"{best_avg_reward:6.2f}",
-			'converged_epoch': f"{conv_epoch:6.2f}",
-			'train_time': f"{train_time:6.2f}",
-			'eval_time': f"{eval_time:6.2f}",
-			'test_result': test_result
-		})
+			methods.append({
+				'method': method,
+				'val_result': f"{last_val_avg_reward:10.2f}",
+				'val_time': f"{eval_time:10.2f}",
+				'converged': f"{conv_epoch:10.2f}",
+				'train_time': f"{train_time:10.4f}",
+				'test_result': test_result,
+				'test_time': test_time,
+			})
+		except e:
+			print(f"Error processing method {method} for domain {domain}")
+			raise e
 
 	plot_combined_learning_curve(out_dir, df_avg_episodes_all, domain, ext, ylims)
 
 	df_methods = pd.DataFrame(methods)
 	path = os.path.join(out_dir, f'{domain}.csv')
-	df_methods.to_csv(path, index=False, sep="\t")
+	with open(path, "w") as f:
+		cols = df_methods.columns
+		formatters = {col: (lambda x: f"{x}\t") for col in cols[:-1]}
+		header = [f"{col}\t" for col in cols[:-1]] + [cols[-1]]
+		f.write(df_methods.to_string(index=False, header=header, formatters=formatters))
 	print('\nSaved comparison table to', path)
 	print('\nSummary:')
 	print(df_methods.to_string(index=False))
-	plot_comparison_bars(out_dir, df_methods, domain, ext)
+	plot_comparison_bars(out_dir, df_methods, domain, ext, ylims)
 
 	print('\nAll done.\n')
 
@@ -218,13 +239,15 @@ def plot_learning_curve(out_dir: str, df_avg_episodes, df_avg_losses, method: st
 	print("Generated learning curve: " + out_path)
 
 
-def plot_comparison_bars(out_dir: str, df_methods, domain: str, ext: str):
+def plot_comparison_bars(out_dir: str, df_methods, domain: str, ext: str, ylims):
 	fig, ax = plt.subplots(figsize=(10,4))
 	labels = df_methods["method"]
-	values = df_methods["best_avg_reward"].fillna(0).astype(float)
+	values = df_methods["val_result"].fillna(0).astype(float)
+	if ylims[0] < ylims[1]:
+		values = (values - ylims[0]) / (ylims[1] - ylims[0])
 	ax.bar(labels, values)
-	ax.set_ylabel('Average reward (reported / observed max)')
-	ax.set_title('Average reward by method')
+	ax.set_ylabel('Best average reward in validation')
+	ax.set_title('Average reward by method (normalized)')
 	ax.set_xticklabels(labels, rotation=45, ha='right')
 
 	out_path = os.path.join(out_dir, f'{domain}.{ext}')
@@ -272,5 +295,7 @@ def estimate_convergence(df_episodes, reported_best_reward=None):
 if __name__ == '__main__':
 	args = parse_arguments()
 	os.makedirs(args.out_dir, exist_ok=True)
+	input_dir = os.path.join(args.root, args.model_dir)
+	output_dir = os.path.join(args.root, args.out_dir)
 	for domain in args.domains:
-		generate_all_plots(args.root, args.out_dir, args.ckpt, domain, args.format)
+		generate_all_plots(input_dir, output_dir, args.ckpt, domain, args.format)

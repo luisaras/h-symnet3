@@ -19,7 +19,7 @@ ckpt=20
 ./run.py ex_blocksworld -s debug -r $ckpt -m lmc -x 1 # 5 Samples
 ./run.py ex_blocksworld -s debug -r $ckpt -m lmca
 ## Print
-./generate_plots.py ex_blocksworld_debug -n $ckpt
+./generate_plots.py ex_blocksworld_debug -t $ckpt
 
 # Exploding Blocksworld
 
@@ -36,7 +36,7 @@ ckpt=20
 #./run.py ex_blocksworld -s ippc1 -r $ckpt -m lmc -x 5 # 5 Samples
 #./run.py ex_blocksworld -s ippc1 -r $ckpt -m lmca
 ## Print
-#./generate_plots.py ex_blocksworld_debug -n $ckpt
+#./generate_plots.py ex_blocksworld_debug -t $ckpt
 
 
 # Deterministic Nav
@@ -52,7 +52,7 @@ ckpt=20
 #./run.py navigation -s det2 -r $ckpt -m lmc -x 1 # 1 Sample
 #./run.py navigation -s det2 -r $ckpt -m lmca
 ## Print
-#./generate_plots.py navigation_det2 -n $ckpt
+#./generate_plots.py navigation_det2 -t $ckpt
 
 # Probabilistic Nav
 
@@ -69,7 +69,7 @@ ckpt=20
 #./run.py navigation -s ippc2 -r $ckpt -m lmc -x 5 # 5 Samples
 #./run.py navigation -s ippc2 -r $ckpt -m lmca
 ## Print
-#./generate_plots.py navigation_ippc2 -n $ckpt
+#./generate_plots.py navigation_ippc2 -t $ckpt
 
 # Debug Nav
 
@@ -84,4 +84,4 @@ ckpt=20
 ./run.py navigation -s debug -r $ckpt -m lmc -x 1 # 1 Sample
 ./run.py navigation -s debug -r $ckpt -m lmca
 ## Print
-./generate_plots.py navigation_debug -n $ckpt
+./generate_plots.py navigation_debug -t $ckpt
