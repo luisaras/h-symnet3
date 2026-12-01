@@ -2,6 +2,7 @@ import numpy as np
 
 class RDDLSimulator:
 	def __init__(self, instance_parser, truncate_episodes):
+		print(f"Loading simulator for {instance_parser.domain} instance {instance_parser.instance}")
 		self._tstep = 1 # current time step
 		self._state = None
 		self._horizon = instance_parser.horizon

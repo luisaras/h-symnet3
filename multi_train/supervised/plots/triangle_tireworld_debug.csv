@@ -1,0 +1,3 @@
+  method	 val_result	   val_time	  converged	 train_time	  test_result	  test_time
+standard	     -20.00	       0.18	       0.00	   174.3545	 -20.00+-0.00	       0.42
+  lmc-x1	      97.00	       0.40	      80.00	   186.3926	  96.00+-0.00	       0.77

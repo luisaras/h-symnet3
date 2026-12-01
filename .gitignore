@@ -20,6 +20,7 @@ multi_train/supervised/models/
 # Temp files and logs
 temp_*/
 temp_config.py
+/prost_*/
 .keras/
 .myscript.exclusivelock
 .combined

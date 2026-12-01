@@ -55,10 +55,13 @@ if __name__ == '__main__':
 	print("Computing heuristics for " + problem + "...", flush=True)
 	results = compute_all_heuristics(states, planner_exts, index_map, state_heuristics, action_heuristics)	
 	if args.append:
-		try:
-			dataset = read_heuristic_values(save_file)
-			extend_dataset(results, dataset)
-		except:
-			print("Couldn't read cache: " + save_file)
+		if not os.path.exists(save_file):
+			print("No cache file: " + save_file)
+		else:
+			try:
+				dataset = read_heuristic_values(save_file)
+				extend_dataset(results, dataset)
+			except:
+				print("Couldn't read cache: " + save_file)
 	# Write results
 	write_heuristic_values(save_file, results)

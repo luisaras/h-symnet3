@@ -59,8 +59,8 @@ def strip_parens(thing):
     assert len(thing) > 2 and thing[0] == "(" and thing[-1] == ")", \
         "'%s' does not look like it's surrounded by parens" % (thing,)
     stripped = thing[1:-1]
-    assert "(" not in stripped and ")" not in stripped, \
-        "parens in '%s' aren't limited to start and end" % (thing,)
+    #assert "(" not in stripped and ")" not in stripped, \
+    #    "parens in '%s' aren't limited to start and end" % (thing,)
     return stripped
 
 
@@ -82,7 +82,7 @@ class LMCutDataGenerator:
 		self._actions = []
 		self._action_map = dict()
 		for action in actions:
-			self._actions.append(action.replace("(", "-").replace(")", "-"))
+			self._actions.append(action.replace("(", "-").replace(")", "").replace(" ", "-"))
 		print("action lm-cut initialized.", flush=True)
 
 	def update_action_map(self, ssipp_actions):
@@ -100,7 +100,7 @@ class LMCutDataGenerator:
 		in_any_cut = set()
 		ssipp_actions = set()
 		for cut in cuts:
-			cut = frozenset(strip_parens(a) for a in cut)
+			cut = frozenset(strip_parens(a).replace(" ","-") for a in cut)
 			if len(cut) == 1:
 				in_unary_cut.update(cut)
 			if len(cut) >= 1:
@@ -108,7 +108,7 @@ class LMCutDataGenerator:
 				in_any_cut.update(cut)
 			ssipp_actions.update(cut)
 		if cuts:
-			in_last_cut = {strip_parens(a) for a in cuts[-1]}
+			in_last_cut = {strip_parens(a).replace(" ","-") for a in cuts[-1]}
 		else:
 			in_last_cut = set()
 		self.update_action_map(ssipp_actions)
@@ -197,6 +197,7 @@ class SSiPPInterface(object):
 			self._action_heuristics.append(HeuristicClass(weak_ref_to(self), actions))
 		self._cache_state = dict()
 		self._cache_action = dict()
+		self._statics = None
 
 	def init_heuristic(self, name):
 		if name in self._loaded_heuristics:
@@ -212,7 +213,7 @@ class SSiPPInterface(object):
 		elif atoms in self._cache_state:
 			return self._cache_state[atoms]
 		else:
-			values = [heur.eval_state(atoms) for heur in self._state_heuristics]
+			values = [heur.eval_state(atoms + self.get_statics(atoms)) for heur in self._state_heuristics]
 			self._cache_state[atoms] = values
 			return values
 
@@ -222,9 +223,30 @@ class SSiPPInterface(object):
 		elif atoms in self._cache_action:
 			return self._cache_action[atoms]
 		else:
-			values = [heur.eval_actions(atoms) for heur in self._action_heuristics]
+			values = [heur.eval_actions(atoms + self.get_statics(atoms)) for heur in self._action_heuristics]
 			self._cache_action[atoms] = values
 			return values
+
+	def get_init_state(self):
+		return self.ssipp_problem.string_repr(self.ssp.s0())
+
+	def get_statics(self, atoms):
+		if self._statics is not None:
+			return self._statics
+		s0 = strip_parens(self.get_init_state()).split(") (")
+		atoms = atoms.split(",")
+		fluents = set()
+		for a in atoms:
+			fluents.add(a.strip().split()[0])
+		statics = []
+		for s in s0:
+			if s.split()[0] not in fluents:
+				statics.append(s)
+		if len(statics) > 0:
+			self._statics = "," + ",".join(statics)
+		else:
+			self._statics = ""
+		return self._statics
 
 	def get_actions(self, atoms):
 		ssipp_state = self.ssipp_problem.get_intermediate_state(atoms)

@@ -52,6 +52,233 @@ ex_blocksworld = {
     ],
 }
 
+# TT: Grid sizes are 91, 120, 153, 190
+triangle_tireworld = {
+    'triangle_tireworld-ippc-train': [
+        {'param_name': 'output-dir', 'type': str},
+        {'param_name': 'instance-name', 'type': str},
+        {'param_name': 'n_locations', 'type': int, 'min': 28, 'max': 55},
+        {'param_name': 'prob', 'type': float, 'min': 0.1, 'max': 0.6},
+        {'param_name': 'horizon', 'type': int, 'min': 10, 'max': 10},
+    ],
+    'triangle_tireworld-ippc-val': [
+        {'param_name': 'output-dir', 'type': str},
+        {'param_name': 'instance-name', 'type': str},
+        {'param_name': 'n_locations', 'type': int, 'min': 66, 'max': 66},
+        {'param_name': 'prob', 'type': float, 'min': 0.1, 'max': 0.6},
+        {'param_name': 'horizon', 'type': int, 'min': 20, 'max': 20},
+    ],
+    'triangle_tireworld-ippc-test': [
+        {'param_name': 'output-dir', 'type': str},
+        {'param_name': 'instance-name', 'type': str},
+        {'param_name': 'n_locations', 'type': int, 'min': 78, 'max': 78},
+        {'param_name': 'prob', 'type': float, 'min': 0.1, 'max': 0.6},
+        {'param_name': 'horizon', 'type': int, 'min': 30, 'max': 30},
+    ],
+    'triangle_tireworld-debug1': [
+        {'param_name': 'output-dir', 'type': str},
+        {'param_name': 'instance-name', 'type': str},
+        {'param_name': 'n_locations', 'type': int, 'min': 3, 'max': 3},
+        {'param_name': 'prob', 'type': float, 'min': 0, 'max': 0},
+        {'param_name': 'horizon', 'type': int, 'min': 20, 'max': 20},
+    ],
+    'triangle_tireworld-debug2': [
+        {'param_name': 'output-dir', 'type': str},
+        {'param_name': 'instance-name', 'type': str},
+        {'param_name': 'n_locations', 'type': int, 'min': 6, 'max': 6},
+        {'param_name': 'prob', 'type': float, 'min': 0, 'max': 0},
+        {'param_name': 'horizon', 'type': int, 'min': 20, 'max': 20},
+    ],
+    'triangle_tireworld-debug3': [
+        {'param_name': 'output-dir', 'type': str},
+        {'param_name': 'instance-name', 'type': str},
+        {'param_name': 'n_locations', 'type': int, 'min': 6, 'max': 6},
+        {'param_name': 'prob', 'type': float, 'min': 0, 'max': 0},
+        {'param_name': 'horizon', 'type': int, 'min': 20, 'max': 20},
+    ],
+    'triangle_tireworld-debug4': [
+        {'param_name': 'output-dir', 'type': str},
+        {'param_name': 'instance-name', 'type': str},
+        {'param_name': 'n_locations', 'type': int, 'min': 10, 'max': 10},
+        {'param_name': 'prob', 'type': float, 'min': 0, 'max': 0},
+        {'param_name': 'horizon', 'type': int, 'min': 20, 'max': 20},
+    ],
+}
+
+navigation = {
+    # These are for stochastic IPPC navigation
+    # output-dir instance-name size_x size_y {obfuscate,normal} horizon discount
+    'navigation-ippc-train': [
+        {'param_name': 'output-dir', 'type': str},
+        {'param_name': 'instance-name', 'type': str},
+        {'param_name': 'size_x', 'type': int, 'min': 3, 'max': 7},
+        {'param_name': 'size_y', 'type': int, 'min': 3, 'max': 7},
+        {'param_name': 'type', 'type': str, 'value': 'ippc'},
+        {'param_name': 'horizon', 'type': int, 'min': 40, 'max': 40},
+    ],
+    'navigation-ippc-val': [
+        {'param_name': 'output-dir', 'type': str},
+        {'param_name': 'instance-name', 'type': str},
+        {'param_name': 'size_x', 'type': int, 'min': 5, 'max': 10},
+        {'param_name': 'size_y', 'type': int, 'min': 5, 'max': 10},
+        {'param_name': 'type', 'type': str, 'value': 'ippc'},
+        {'param_name': 'horizon', 'type': int, 'min': 40, 'max': 40},
+    ],
+    'navigation-ippc-test': [
+        {'param_name': 'output-dir', 'type': str},
+        {'param_name': 'instance-name', 'type': str},
+        {'param_name': 'size_x', 'type': int, 'min': 8, 'max': 12},
+        {'param_name': 'size_y', 'type': int, 'min': 8, 'max': 12},
+        {'param_name': 'type', 'type': str, 'value': 'ippc'},
+        {'param_name': 'horizon', 'type': int, 'min': 60, 'max': 60},
+    ],
+    'navigation-debug1': [
+        {'param_name': 'output-dir', 'type': str},
+        {'param_name': 'instance-name', 'type': str},
+        {'param_name': 'size_x', 'type': int, 'min': 2, 'max': 2},
+        {'param_name': 'size_y', 'type': int, 'min': 2, 'max': 2},
+        {'param_name': 'type', 'type': str, 'value': 'deterministic'},
+        {'param_name': 'horizon', 'type': int, 'min': 10, 'max': 10},
+    ],
+    'navigation-debug2': [
+        {'param_name': 'output-dir', 'type': str},
+        {'param_name': 'instance-name', 'type': str},
+        {'param_name': 'size_x', 'type': int, 'min': 2, 'max': 2},
+        {'param_name': 'size_y', 'type': int, 'min': 3, 'max': 3},
+        {'param_name': 'type', 'type': str, 'value': 'deterministic'},
+        {'param_name': 'horizon', 'type': int, 'min': 10, 'max': 10},
+    ],
+    'navigation-debug3': [
+        {'param_name': 'output-dir', 'type': str},
+        {'param_name': 'instance-name', 'type': str},
+        {'param_name': 'size_x', 'type': int, 'min': 3, 'max': 3},
+        {'param_name': 'size_y', 'type': int, 'min': 2, 'max': 2},
+        {'param_name': 'type', 'type': str, 'value': 'deterministic'},
+        {'param_name': 'horizon', 'type': int, 'min': 10, 'max': 10},
+    ],
+    'navigation-debug4': [
+        {'param_name': 'output-dir', 'type': str},
+        {'param_name': 'instance-name', 'type': str},
+        {'param_name': 'size_x', 'type': int, 'min': 3, 'max': 3},
+        {'param_name': 'size_y', 'type': int, 'min': 3, 'max': 3},
+        {'param_name': 'type', 'type': str, 'value': 'deterministic'},
+        {'param_name': 'horizon', 'type': int, 'min': 10, 'max': 10},
+    ],
+    # These are for deterministic navigation
+    'navigation-det-train': [
+        {'param_name': 'output-dir', 'type': str},
+        {'param_name': 'instance-name', 'type': str},
+        {'param_name': 'size_x', 'type': int, 'min': 9, 'max': 14},
+        {'param_name': 'size_y', 'type': int, 'min': 9, 'max': 14},
+        {'param_name': 'type', 'type': str, 'value': 'deterministic'},
+        {'param_name': 'horizon', 'type': int, 'min': 40, 'max': 40},
+    ],
+    'navigation-det-val': [
+        {'param_name': 'output-dir', 'type': str},
+        {'param_name': 'instance-name', 'type': str},
+        {'param_name': 'size_x', 'type': int, 'min': 15, 'max': 18},
+        {'param_name': 'size_y', 'type': int, 'min': 15, 'max': 18},
+        {'param_name': 'type', 'type': str, 'value': 'deterministic'},
+        {'param_name': 'horizon', 'type': int, 'min': 60, 'max': 60},
+    ],
+    'navigation-det-test': [
+        {'param_name': 'output-dir', 'type': str},
+        {'param_name': 'instance-name', 'type': str},
+        {'param_name': 'size_x', 'type': int, 'min': 20, 'max': 25},
+        {'param_name': 'size_y', 'type': int, 'min': 20, 'max': 25},
+        {'param_name': 'type', 'type': str, 'value': 'deterministic'},
+        {'param_name': 'horizon', 'type': int, 'min': 60, 'max': 60},
+    ],
+    # Stochastic navigation (random columns)
+    'navigation-lr-train': [
+        {'param_name': 'output-dir', 'type': str},
+        {'param_name': 'instance-name', 'type': str},
+        {'param_name': 'size_x', 'type': int, 'min': 5, 'max': 10},
+        {'param_name': 'size_y', 'type': int, 'min': 5, 'max': 10},
+        {'param_name': 'type', 'type': str, 'value': 'corridor'},
+        {'param_name': 'horizon', 'type': int, 'min': 40, 'max': 40},
+    ],
+    'navigation-lr-val': [
+        {'param_name': 'output-dir', 'type': str},
+        {'param_name': 'instance-name', 'type': str},
+        {'param_name': 'size_x', 'type': int, 'min': 11, 'max': 15},
+        {'param_name': 'size_y', 'type': int, 'min': 11, 'max': 15},
+        {'param_name': 'type', 'type': str, 'value': 'corridor'},
+        {'param_name': 'horizon', 'type': int, 'min': 40, 'max': 40},
+    ],
+    'navigation-lr-test': [
+        {'param_name': 'output-dir', 'type': str},
+        {'param_name': 'instance-name', 'type': str},
+        {'param_name': 'size_x', 'type': int, 'min': 15, 'max': 20},
+        {'param_name': 'size_y', 'type': int, 'min': 15, 'max': 20},
+        {'param_name': 'type', 'type': str, 'value': 'corridor'},
+        {'param_name': 'horizon', 'type': int, 'min': 40, 'max': 40},
+    ]
+}
+
+sysadmin = {
+    'sysadmin-train': [
+        {'param_name': 'output-dir', 'type': str},
+        {'param_name': 'instance-name', 'type': str},
+        {'param_name': 'num-comp', 'type': int, 'min': 2, 'max': 15},
+        {'param_name': 'num-neighbours', 'type': int, 'min': 0, 'max': 4},
+        {'param_name': 'reboot-prob', 'type': float, 'min': 0.0, 'max': 1.0},
+        {'param_name': 'horizon', 'type': int, 'min': 40, 'max': 40},
+        #{'param_name': 'discount', 'type': float, 'min': 1.0, 'max': 1.0},
+    ],
+    'sysadmin-val': [
+        {'param_name': 'output-dir', 'type': str},
+        {'param_name': 'instance-name', 'type': str},
+        {'param_name': 'num-comp', 'type': int, 'min': 2, 'max': 15},
+        {'param_name': 'num-neighbours', 'type': int, 'min': 0, 'max': 4},
+        {'param_name': 'reboot-prob', 'type': float, 'min': 0.0, 'max': 1.0},
+        {'param_name': 'horizon', 'type': int, 'min': 40, 'max': 40},
+        #{'param_name': 'discount', 'type': float, 'min': 1.0, 'max': 1.0},
+    ],
+    'sysadmin-test': [
+        {'param_name': 'output-dir', 'type': str},
+        {'param_name': 'instance-name', 'type': str},
+        {'param_name': 'num-comp', 'type': int, 'min': 15, 'max': 25},
+        {'param_name': 'num-neighbours', 'type': int, 'min': 0, 'max': 4},
+        {'param_name': 'reboot-prob', 'type': float, 'min': 0.0, 'max': 1.0},
+        {'param_name': 'horizon', 'type': int, 'min': 40, 'max': 40},
+        #{'param_name': 'discount', 'type': float, 'min': 1.0, 'max': 1.0},
+    ],
+    'sysadmin-debug1': [
+        {'param_name': 'output-dir', 'type': str},
+        {'param_name': 'instance-name', 'type': str},
+        {'param_name': 'num-comp', 'type': int, 'min': 2, 'max': 2},
+        {'param_name': 'num-neighbours', 'type': int, 'min': 1, 'max': 1},
+        {'param_name': 'reboot-prob', 'type': float, 'min': 0.2, 'max': 0.2},
+        {'param_name': 'horizon', 'type': int, 'min': 10, 'max': 10},
+    ],
+    'sysadmin-debug2': [
+        {'param_name': 'output-dir', 'type': str},
+        {'param_name': 'instance-name', 'type': str},
+        {'param_name': 'num-comp', 'type': int, 'min': 3, 'max': 3},
+        {'param_name': 'num-neighbours', 'type': int, 'min': 1, 'max': 2},
+        {'param_name': 'reboot-prob', 'type': float, 'min': 0.5, 'max': 0.5},
+        {'param_name': 'horizon', 'type': int, 'min': 10, 'max': 10},
+    ],
+    'sysadmin-debug3': [
+        {'param_name': 'output-dir', 'type': str},
+        {'param_name': 'instance-name', 'type': str},
+        {'param_name': 'num-comp', 'type': int, 'min': 4, 'max': 4},
+        {'param_name': 'num-neighbours', 'type': int, 'min': 1, 'max': 2},
+        {'param_name': 'reboot-prob', 'type': float, 'min': 0.2, 'max': 0.2},
+        {'param_name': 'horizon', 'type': int, 'min': 10, 'max': 10},
+    ],
+    'sysadmin-debug4': [
+        {'param_name': 'output-dir', 'type': str},
+        {'param_name': 'instance-name', 'type': str},
+        {'param_name': 'num-comp', 'type': int, 'min': 4, 'max': 4},
+        {'param_name': 'num-neighbours', 'type': int, 'min': 2, 'max': 3},
+        {'param_name': 'reboot-prob', 'type': float, 'min': 0.2, 'max': 0.2},
+        {'param_name': 'horizon', 'type': int, 'min': 10, 'max': 10},
+    ]
+}
+
+
 academic_advising = {
     'academic_advising-ippc-train': [ 
         {'param_name': 'output-dir', 'type': str},
@@ -305,179 +532,6 @@ recon = {
         {'param_name': 'lifeDensity', 'type': float, 'min': 0.0, 'max': 1.0},
         {'param_name': 'horizon', 'type': int, 'min': 80, 'max': 80},
         {'param_name': 'discount', 'type': float, 'min': 1.0, 'max': 1.0},
-    ]
-}
-
-navigation = {
-    # These are for stochastic IPPC navigation
-    # output-dir instance-name size_x size_y {obfuscate,normal} horizon discount
-    'navigation-ippc-train': [
-        {'param_name': 'output-dir', 'type': str},
-        {'param_name': 'instance-name', 'type': str},
-        {'param_name': 'size_x', 'type': int, 'min': 3, 'max': 7},
-        {'param_name': 'size_y', 'type': int, 'min': 3, 'max': 7},
-        {'param_name': 'type', 'type': str, 'value': 'ippc'},
-        {'param_name': 'horizon', 'type': int, 'min': 40, 'max': 40},
-    ],
-    'navigation-ippc-val': [
-        {'param_name': 'output-dir', 'type': str},
-        {'param_name': 'instance-name', 'type': str},
-        {'param_name': 'size_x', 'type': int, 'min': 5, 'max': 10},
-        {'param_name': 'size_y', 'type': int, 'min': 5, 'max': 10},
-        {'param_name': 'type', 'type': str, 'value': 'ippc'},
-        {'param_name': 'horizon', 'type': int, 'min': 40, 'max': 40},
-    ],
-    'navigation-ippc-test': [
-        {'param_name': 'output-dir', 'type': str},
-        {'param_name': 'instance-name', 'type': str},
-        {'param_name': 'size_x', 'type': int, 'min': 8, 'max': 12},
-        {'param_name': 'size_y', 'type': int, 'min': 8, 'max': 12},
-        {'param_name': 'type', 'type': str, 'value': 'ippc'},
-        {'param_name': 'horizon', 'type': int, 'min': 60, 'max': 60},
-    ],
-    'navigation-debug1': [
-        {'param_name': 'output-dir', 'type': str},
-        {'param_name': 'instance-name', 'type': str},
-        {'param_name': 'size_x', 'type': int, 'min': 2, 'max': 2},
-        {'param_name': 'size_y', 'type': int, 'min': 2, 'max': 2},
-        {'param_name': 'type', 'type': str, 'value': 'deterministic'},
-        {'param_name': 'horizon', 'type': int, 'min': 10, 'max': 10},
-    ],
-    'navigation-debug2': [
-        {'param_name': 'output-dir', 'type': str},
-        {'param_name': 'instance-name', 'type': str},
-        {'param_name': 'size_x', 'type': int, 'min': 2, 'max': 2},
-        {'param_name': 'size_y', 'type': int, 'min': 3, 'max': 3},
-        {'param_name': 'type', 'type': str, 'value': 'deterministic'},
-        {'param_name': 'horizon', 'type': int, 'min': 10, 'max': 10},
-    ],
-    'navigation-debug3': [
-        {'param_name': 'output-dir', 'type': str},
-        {'param_name': 'instance-name', 'type': str},
-        {'param_name': 'size_x', 'type': int, 'min': 3, 'max': 3},
-        {'param_name': 'size_y', 'type': int, 'min': 2, 'max': 2},
-        {'param_name': 'type', 'type': str, 'value': 'deterministic'},
-        {'param_name': 'horizon', 'type': int, 'min': 10, 'max': 10},
-    ],
-    'navigation-debug4': [
-        {'param_name': 'output-dir', 'type': str},
-        {'param_name': 'instance-name', 'type': str},
-        {'param_name': 'size_x', 'type': int, 'min': 3, 'max': 3},
-        {'param_name': 'size_y', 'type': int, 'min': 3, 'max': 3},
-        {'param_name': 'type', 'type': str, 'value': 'deterministic'},
-        {'param_name': 'horizon', 'type': int, 'min': 10, 'max': 10},
-    ],
-    # These are for deterministic navigation
-    'navigation-det-train': [
-        {'param_name': 'output-dir', 'type': str},
-        {'param_name': 'instance-name', 'type': str},
-        {'param_name': 'size_x', 'type': int, 'min': 9, 'max': 14},
-        {'param_name': 'size_y', 'type': int, 'min': 9, 'max': 14},
-        {'param_name': 'type', 'type': str, 'value': 'deterministic'},
-        {'param_name': 'horizon', 'type': int, 'min': 40, 'max': 40},
-    ],
-    'navigation-det-val': [
-        {'param_name': 'output-dir', 'type': str},
-        {'param_name': 'instance-name', 'type': str},
-        {'param_name': 'size_x', 'type': int, 'min': 15, 'max': 18},
-        {'param_name': 'size_y', 'type': int, 'min': 15, 'max': 18},
-        {'param_name': 'type', 'type': str, 'value': 'deterministic'},
-        {'param_name': 'horizon', 'type': int, 'min': 60, 'max': 60},
-    ],
-    'navigation-det-test': [
-        {'param_name': 'output-dir', 'type': str},
-        {'param_name': 'instance-name', 'type': str},
-        {'param_name': 'size_x', 'type': int, 'min': 20, 'max': 25},
-        {'param_name': 'size_y', 'type': int, 'min': 20, 'max': 25},
-        {'param_name': 'type', 'type': str, 'value': 'deterministic'},
-        {'param_name': 'horizon', 'type': int, 'min': 60, 'max': 60},
-    ],
-    # Stochastic navigation (random columns)
-    'navigation-lr-train': [
-        {'param_name': 'output-dir', 'type': str},
-        {'param_name': 'instance-name', 'type': str},
-        {'param_name': 'size_x', 'type': int, 'min': 5, 'max': 10},
-        {'param_name': 'size_y', 'type': int, 'min': 5, 'max': 10},
-        {'param_name': 'type', 'type': str, 'value': 'corridor'},
-        {'param_name': 'horizon', 'type': int, 'min': 40, 'max': 40},
-    ],
-    'navigation-lr-val': [
-        {'param_name': 'output-dir', 'type': str},
-        {'param_name': 'instance-name', 'type': str},
-        {'param_name': 'size_x', 'type': int, 'min': 11, 'max': 15},
-        {'param_name': 'size_y', 'type': int, 'min': 11, 'max': 15},
-        {'param_name': 'type', 'type': str, 'value': 'corridor'},
-        {'param_name': 'horizon', 'type': int, 'min': 40, 'max': 40},
-    ],
-    'navigation-lr-test': [
-        {'param_name': 'output-dir', 'type': str},
-        {'param_name': 'instance-name', 'type': str},
-        {'param_name': 'size_x', 'type': int, 'min': 15, 'max': 20},
-        {'param_name': 'size_y', 'type': int, 'min': 15, 'max': 20},
-        {'param_name': 'type', 'type': str, 'value': 'corridor'},
-        {'param_name': 'horizon', 'type': int, 'min': 40, 'max': 40},
-    ]
-}
-
-sysadmin = {
-    'sysadmin-train': [
-        {'param_name': 'output-dir', 'type': str},
-        {'param_name': 'instance-name', 'type': str},
-        {'param_name': 'num-comp', 'type': int, 'min': 2, 'max': 15},
-        {'param_name': 'num-neighbours', 'type': int, 'min': 0, 'max': 4},
-        {'param_name': 'reboot-prob', 'type': float, 'min': 0.0, 'max': 1.0},
-        {'param_name': 'horizon', 'type': int, 'min': 40, 'max': 40},
-        #{'param_name': 'discount', 'type': float, 'min': 1.0, 'max': 1.0},
-    ],
-    'sysadmin-val': [
-        {'param_name': 'output-dir', 'type': str},
-        {'param_name': 'instance-name', 'type': str},
-        {'param_name': 'num-comp', 'type': int, 'min': 2, 'max': 15},
-        {'param_name': 'num-neighbours', 'type': int, 'min': 0, 'max': 4},
-        {'param_name': 'reboot-prob', 'type': float, 'min': 0.0, 'max': 1.0},
-        {'param_name': 'horizon', 'type': int, 'min': 40, 'max': 40},
-        #{'param_name': 'discount', 'type': float, 'min': 1.0, 'max': 1.0},
-    ],
-    'sysadmin-test': [
-        {'param_name': 'output-dir', 'type': str},
-        {'param_name': 'instance-name', 'type': str},
-        {'param_name': 'num-comp', 'type': int, 'min': 15, 'max': 25},
-        {'param_name': 'num-neighbours', 'type': int, 'min': 0, 'max': 4},
-        {'param_name': 'reboot-prob', 'type': float, 'min': 0.0, 'max': 1.0},
-        {'param_name': 'horizon', 'type': int, 'min': 40, 'max': 40},
-        #{'param_name': 'discount', 'type': float, 'min': 1.0, 'max': 1.0},
-    ],
-    'sysadmin-debug1': [
-        {'param_name': 'output-dir', 'type': str},
-        {'param_name': 'instance-name', 'type': str},
-        {'param_name': 'num-comp', 'type': int, 'min': 2, 'max': 2},
-        {'param_name': 'num-neighbours', 'type': int, 'min': 1, 'max': 1},
-        {'param_name': 'reboot-prob', 'type': float, 'min': 0.2, 'max': 0.2},
-        {'param_name': 'horizon', 'type': int, 'min': 10, 'max': 10},
-    ],
-    'sysadmin-debug2': [
-        {'param_name': 'output-dir', 'type': str},
-        {'param_name': 'instance-name', 'type': str},
-        {'param_name': 'num-comp', 'type': int, 'min': 3, 'max': 3},
-        {'param_name': 'num-neighbours', 'type': int, 'min': 1, 'max': 2},
-        {'param_name': 'reboot-prob', 'type': float, 'min': 0.5, 'max': 0.5},
-        {'param_name': 'horizon', 'type': int, 'min': 10, 'max': 10},
-    ],
-    'sysadmin-debug3': [
-        {'param_name': 'output-dir', 'type': str},
-        {'param_name': 'instance-name', 'type': str},
-        {'param_name': 'num-comp', 'type': int, 'min': 4, 'max': 4},
-        {'param_name': 'num-neighbours', 'type': int, 'min': 1, 'max': 2},
-        {'param_name': 'reboot-prob', 'type': float, 'min': 0.2, 'max': 0.2},
-        {'param_name': 'horizon', 'type': int, 'min': 10, 'max': 10},
-    ],
-    'sysadmin-debug4': [
-        {'param_name': 'output-dir', 'type': str},
-        {'param_name': 'instance-name', 'type': str},
-        {'param_name': 'num-comp', 'type': int, 'min': 4, 'max': 4},
-        {'param_name': 'num-neighbours', 'type': int, 'min': 2, 'max': 3},
-        {'param_name': 'reboot-prob', 'type': float, 'min': 0.2, 'max': 0.2},
-        {'param_name': 'horizon', 'type': int, 'min': 10, 'max': 10},
     ]
 }
 
@@ -742,4 +796,4 @@ others = {
     ]
 }
 
-script_args = reduce(lambda x, y: x | y, [ex_blocksworld, academic_advising, pizza_delivery, recon, navigation, sysadmin, wall, others])
+script_args = reduce(lambda x, y: x | y, [triangle_tireworld, ex_blocksworld, academic_advising, pizza_delivery, recon, navigation, sysadmin, wall, others])

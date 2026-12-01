@@ -9,7 +9,7 @@ import matplotlib.pyplot as plt
 plt.rcParams.update({'svg.fonttype': 'none'})  # keep text as text in SVG
 
 METHODS = {"standard": "Baseline", 
-	"lmc": "w/ LM-Cut (state only)", 
+	"lmc": "w/ LM-Cut (state ony)", 
 	"lmc-x1": "w/ LM-Cut (N=5)",
 	"lmc-x5": "w/ LM-Cut (N=5)",
 	"lmca": "w/ LM-Cut (ASNet)",
@@ -21,10 +21,12 @@ DOMAINS = {
 	"navigation_ippc1": "Nav (small)", 
 	"navigation_ippc2": "Nav (medium)", 
 	"navigation_det2": "Det Nav (medium)", 
-	"navigation_debug": "Debug Nav", 
+	"navigation_debug": "Navigation", 
 	"sysadmin": "SysAdmin",
 	"academic_advising": "Academic Advising",
-	"ex_blocksworld_debug": "Ex. BlocksWorld"
+	"ex_blocksworld_debug": "Ex. BlocksWorld",
+	"triangle_tireworld_debug": "Triangle Tireworld", 
+	"triangle_tireworld_ippc2": "TT (medium)", 
 }
 
 TEST_INSTANCES = {
@@ -154,7 +156,7 @@ def generate_all_plots(input_dir: str, out_dir: str, ckpt: int, domain: str, ext
 				'test_result': test_result,
 				'test_time': test_time,
 			})
-		except e:
+		except Exception as e:
 			print(f"Error processing method {method} for domain {domain}")
 			raise e
 
