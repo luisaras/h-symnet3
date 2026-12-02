@@ -23,34 +23,46 @@ class InstanceParser(object):
         # Read domain description
         try:
             with open(self.domain_file) as f:
-                self.domain_file_str = f.readlines()
+                domain_file_lines = f.readlines()
         except UnicodeDecodeError as e:
             with open(self.domain_file, encoding="ISO-8859-1") as f:
-                self.domain_file_str = f.readlines()
+                domain_file_lines = f.readlines()
         # Read instance description
         with open(self.instance_file) as f:
-            self.instance_file_str = f.read()
+            instance_file_str = f.read()
 
         # Contains information about action preconditions, and hashing
         if os.path.isfile(self.instance_file):
             with open(self.parsed_instance_file) as f:
-                self.parsed_instance_file_str = f.read()
+                parsed_instance_file_str = f.read()
         else:
             raise ValueError(f"File {self.instance_file} doesn't exist. Run './prepare_instance.sh {domain} {instance}' first.")
 
         # DBN instance
         if os.path.isfile(self.dot_file):
             with open(self.dot_file) as f:
-                self.dot_instance_file_str = f.read()
+                dot_instance_file_str = f.read()
         else:
             raise ValueError(f"File {self.dot_file} doesn't exist. Run './prepare_instance.sh {domain} {instance}' first.")
 
-        # parameters from dbn
-        self.color = {  # Refer to the paper for an example of a dbn
-            'initial_state': 'lightblue',  # Initial State visualized in this color in dbn
-            'final_state': 'gold1',  # Final State Visualized in this color in the dbn
-            'action': 'olivedrab1'  # Action visualized in this color in the dbn
-        }
+        self.domain_object_types = []  # types of objects in domain file
+        self.object_name_to_type = {}  # object -> type
+        self.state_fluents = [] # (name, val_type, default, params)
+        self.non_fluents = [] # (name, val_type, default, params)
+        self.action_fluents = [] # (name, val_type, default, params)
+        self.parse_domain_file(domain_file_lines)
+
+        self.action_to_num = {} # mapping from action to number
+        self.state_to_num = {} # mapping from state var to number
+        self.formulae = {}
+        self.formulae_str = {}
+        self.read_parsed_file(parsed_instance_file_str)
+
+        self.transition_nf_values = []
+        self.reward_nf_values = []
+        self.non_fluent_values = {}
+        self.unpara_nf_values = []
+        self.parse_instance_file(instance_file_str)
 
         self.object_names = set()  # contains name of nodes from dbn
         self.para_state_names = set()  # contains name of state templates
@@ -64,35 +76,12 @@ class InstanceParser(object):
         self.unpara_action_connections = set()
         self.unpara_state_names = set()  # contains name of state templates (unparameterized)
         self.unpara_action_names = set()  # contains name of action templates (unparameterized)
-        self.parse_dot_file()
-
-        self.formulae = {}
-        self.zero_nf_names = []  # Non-fluents with zero parameters
-        self.unary_nf_names = []  # Non-fluents with one parameters
-        self.multiple_nf_names = []
-        self.objects_in_domain_file = []  # types of objects in domain file
-        self.object_name_to_type = {}  # object -> type
-        self.type_of_nodes_in_graph = set()  # types of state nodes
-        self.para_state_of_objects_nf_values = {}  # contains vector of nf values for nodes
-        self.para_state_of_objects_nf_values_names = {}  # ?
-        self.transition_unpara_nf_values = []
-        self.reward_unpara_nf_values = []
-        self.unpara_nf_values = []
-        for k in self.para_state_of_objects.keys():
-            self.para_state_of_objects_nf_values[k] = []  #
-            self.para_state_of_objects_nf_values_names[k] = []
-        self.unary_nf_names_gnd = set()
-        self.multiple_nf_names_gnd = set()
-        self.max_arity = 0
-        self.parse_domain_file()
-        self.action_to_num = {} # mapping from action to numbers
-        self.state_to_num = {} # mapping from state to numbers
-        self.parse_instance_file()
+        self.parse_dot_file(dot_instance_file_str)
 
 
-    def parse_instance_file(self):
+    def read_parsed_file(self, file_str):
         p = "##"  # Values of p are hard-coded in PROST. Should not be changed.
-        for l in self.parsed_instance_file_str.splitlines():
+        for l in file_str.splitlines():
             if (p == "## horizon"):
                 self.horizon = int(l)
             elif (p == "## number of actions"
@@ -111,17 +100,17 @@ class InstanceParser(object):
             p = l
         self.num_state_vars = num_det + num_prob  # number of state variables
 
-        psr = self.parsed_instance_file_str[
-            self.parsed_instance_file_str.find("#####TASK##### Here") +
-            len("#####TASK##### Here"):self.parsed_instance_file_str.find(
+        psr = file_str[
+            file_str.find("#####TASK##### Here") +
+            len("#####TASK##### Here"):file_str.find(
                 "#####ACTION FLUENTS#####")].strip().split(
             "## initial state\n")[1]
         psr = psr.strip().split("\n")
         self.initial_state = list(map(int, psr[0].strip().split(' '))) # Extract the initial state of the variables from the instance
         
-        action_str = self.parsed_instance_file_str[
-            self.parsed_instance_file_str.find("#####ACTION FLUENTS#####") +
-            len("#####ACTION FLUENTS#####"):self.parsed_instance_file_str.find(
+        action_str = file_str[
+            file_str.find("#####ACTION FLUENTS#####") +
+            len("#####ACTION FLUENTS#####"):file_str.find(
                 "#####DET STATE FLUENTS AND CPFS#####")].strip().split(
                     "## index\n")[1:]
         action_str = [i.strip().split('\n') for i in action_str] # Extract information about all actions from the instance file
@@ -133,78 +122,63 @@ class InstanceParser(object):
         for k, v in self.action_to_num.items():
             self.num_to_action[v] = k
 
-        det_str = self.parsed_instance_file_str[
-                self.parsed_instance_file_str.find(
+        det_str = file_str[
+                file_str.find(
                     "#####DET STATE FLUENTS AND CPFS#####") +
                 len("#####DET STATE FLUENTS AND CPFS#####"):
-                self.parsed_instance_file_str.find(
+                file_str.find(
                     "#####PROB STATE FLUENTS AND CPFS#####")].strip().split(
             "## index\n")[1:]
-        self.det_str = [i.strip().split('\n') for i in det_str]  # Deterministic state fluents
-        for ac in self.det_str:
-            self.state_to_num[ac[2].replace(' ', '')] = int(ac[11])  # Construct the mapping from states to nums
-        self.prob_str = self.parsed_instance_file_str[
-                        self.parsed_instance_file_str.find(
+        det_str = [i.strip().split('\n') for i in det_str]  # Deterministic state fluents
+        prob_str = file_str[
+                        file_str.find(
                             "#####PROB STATE FLUENTS AND CPFS#####") +
                         len("#####PROB STATE FLUENTS AND CPFS#####"):
-                        self.parsed_instance_file_str.find("#####REWARD#####")].strip().split(
+                        file_str.find("#####REWARD#####")].strip().split(
             "## index\n")[1:]
-        self.prob_str = [i.strip().split('\n') for i in self.prob_str]  # Probability Transitions
-        for ac in self.prob_str:
-            self.state_to_num[ac[2].replace(' ', '')] = int(ac[11])
-
-        self.num_to_state = {v: k for k, v in self.state_to_num.items()}  # Inverse mapping
+        prob_str = [i.strip().split('\n') for i in prob_str]  # Probability Transitions
+        
+        # Construct the mapping from states to nums
+        self.num_to_state = [None] * self.num_state_vars # Inverse mapping
+        for ac in det_str + prob_str:
+            state_var = ac[2].replace(' ', '')
+            var_num = int(ac[11])
+            formula = ac[9].strip()
+            self.state_to_num[state_var] = var_num
+            self.num_to_state[var_num] = state_var
+            self.parse_formula(formula, state_var)
 
         # Getting reward formula
-        self.reward_str = self.parsed_instance_file_str[
-                        self.parsed_instance_file_str.find(
+        reward_str = file_str[
+                        file_str.find(
                             "#####REWARD#####\n## formula") +
                         len("#####REWARD#####\n## formula"):
-                        self.parsed_instance_file_str.find("## min\n")].strip()
+                        file_str.find("## min\n")].strip()
+        self.reward_formula = self.get_partial_formula(reward_str)
 
-        self.reward_min = float(self.parsed_instance_file_str[
-                        self.parsed_instance_file_str.find(
+        self.reward_min = float(file_str[
+                        file_str.find(
                             "## min\n") +
                         len("## min\n"):
-                        self.parsed_instance_file_str.find("## max\n")].strip())
+                        file_str.find("## max\n")].strip())
 
-        self.reward_max = float(self.parsed_instance_file_str[
-                        self.parsed_instance_file_str.find(
+        self.reward_max = float(file_str[
+                        file_str.find(
                             "## max\n") +
                         len("## max\n"):
-                        self.parsed_instance_file_str.find("## independent from actions\n")].strip())
-        
-        self.action_templates = [0] * len(self.num_to_action)
-        self.action_params = [None] * len(self.num_to_action)
-        for action_num, k in enumerate(self.num_to_action):
-            self.action_params[action_num] = []
-            if "(" in k:
-                k = k.split("(")
-                template_num = self.action_template_to_num[k[0]]
-                self.action_templates[action_num] = template_num
-                for o in k[1].split(")")[0].split(","):
-                    self.action_params[action_num].append(o)
-            else:
-                self.action_templates[action_num] = self.action_template_to_num[k]
+                        file_str.find("## independent from actions\n")].strip())
 
 
-    def parse_domain_file(self):  # Parse the domain file
-        for line in self.domain_file_str:  # For all lines in the domain definition file
+    def parse_domain_file(self, file_lines):  # Parse the domain file
+        for line in file_lines:  # For all lines in the domain definition file
             line = line.strip()
             line = line[:line.find('//')].strip()
             if 'object' in line:  # Append possible objects in a list
-                self.objects_in_domain_file.append(line[:line.find(':')].strip())
-            elif 'non-fluent' in line:
+                self.domain_object_types.append(line[:line.find(':')].strip())
+            elif '-fluent' in line:
                 values = line[line.find('{') + 1:line.find('}')].split(',')  # Characteristics of the non-fluent
                 name = line[:line.find(':')].strip()  # Name of the non-fluent (CONNECTED, REBOOT PROB)
                 default = values[-1][values[-1].find("=") + 1:].strip()  # Default Value of the non-fluent
-
-                # Vishal Start: To count max arity of any non-fluent
-                if name.count("(") >= 1:
-                    cur_arity = name.count(",") + 1
-                    if self.max_arity < cur_arity:
-                        self.max_arity = cur_arity
-                # Vishal End
                 type_val = None
                 if values[-2].strip() == 'real':
                     default = float(default)
@@ -215,131 +189,82 @@ class InstanceParser(object):
                     else:
                         default = 1
                     type_val = bool
-                if name.count(',') >= 1:  # If the non-fluent depends on more than two parameters
+                parameters = None
+                if name.count('(') > 0:
                     parameters = name[name.find('(') + 1:name.find(')')].strip().replace(' ', '')
-                    self.multiple_nf_names.append((name[:name.find('(')].strip(), type_val, default, parameters))
-                elif name.count('(') >= 1:  # If the non-fluent is unary
-                    parameters = name[name.find('(') + 1:name.find(')')].strip().replace(' ', '')
-                    self.unary_nf_names.append((name[:name.find('(')].strip(), type_val, default, parameters))
-                else:  # If the non-fluent is non parametrized
-                    self.zero_nf_names.append((name.strip(), type_val, default, None))
-            elif 'action-fluent' in line:
-                pass
-            elif 'state-fluent' in line:
-                name = line[:line.find(':')].strip()  # Name of the state-fluent (CONNECTED, REBOOT PROB)
-                if name.count("(") >= 1:
-                    cur_arity = name.count(",") + 1
-                    if self.max_arity < cur_arity:
-                        self.max_arity = cur_arity
+                    name = name[:name.find('(')].strip()
+                if 'action-fluent' in line:
+                    self.action_fluents.append((name, type_val, default, parameters))
+                elif 'state-fluent' in line: 
+                    self.state_fluents.append((name, type_val, default, parameters))
+                else:
+                    self.non_fluents.append((name, type_val, default, parameters))
+        file_str = functools.reduce(lambda a, b: a + b, file_lines) # Combines lines
+        cpfs_index = file_str.find("cpfs")
+        cpfs_end = file_str[cpfs_index:].find("};") + cpfs_index
+        self.cpfs_str = file_str[cpfs_index:cpfs_end]
+        precond_index = file_str.find("state-action-constraints")
+        if precond_index >= 0:
+            precond_end = file_str[precond_index:].find("};") + precond_index
+            self.precond_str = file_str[precond_index:precond_end]
+            reward_index = precond_end
+        else:
+            self.precond_str = ""
+            reward_index = cpfs_end
+        reward_index += file_str[reward_index:].find("reward = ")
+        reward_end = file_str[reward_index:].find(";") + reward_index
+        self.reward_str = file_str[reward_index:reward_end]
+        del file_str
 
-        for ob_type in self.objects_in_domain_file:  # Object types (Computer in sysadmin)
-            c = re.findall('{0} : {{.*?}}'.format(ob_type), self.instance_file_str)[0]
+    def parse_instance_file(self, file_str):
+        for ob_type in self.domain_object_types:  # Object types (Computer in sysadmin)
+            c = re.findall('{0} : {{.*?}}'.format(ob_type), file_str)[0]
             temp = c[c.find("{") + 1:c.find("}")].split(',')
             temp = [i.strip() for i in temp]  # Find all objects of that type
             for ob_name in temp:  # Add them to this dict
                 self.object_name_to_type[ob_name] = ob_type
 
-            # Added by Vishal
-            self.type_of_nodes_in_graph.add(ob_type)
-
-        for ob_name in self.object_names:  # Types of nodes in graph (Say an object is a computer and bird, and one object is computer - two types of nodes in the graph)
-            temp = ob_name.split(',')
-            temp = [self.object_name_to_type[i] for i in temp]
-            self.type_of_nodes_in_graph.add(','.join(temp))
-
-        # Added by Vishal
-        for nf in self.multiple_nf_names:
-            self.type_of_nodes_in_graph.add(nf[-1])
-
-
-        self.domain_file_str = functools.reduce(lambda a, b: a + b, self.domain_file_str)
-        cpfs_index = self.domain_file_str.find("cpfs")
-        cpfs_end = self.domain_file_str[cpfs_index:].find("};") + cpfs_index
-        cpfs = self.domain_file_str[cpfs_index:cpfs_end]
-        precond_index = self.domain_file_str.find("state-action-constraints")
-        if precond_index >= 0:
-            precond_end = self.domain_file_str[precond_index:].find("};") + precond_index
-            precond = self.domain_file_str[precond_index:precond_end]
-            reward_index = precond_end
-        else:
-            precond = ""
-            reward_index = cpfs_end
-        reward_index += self.domain_file_str[reward_index:].find("reward = ")
-        reward_end = self.domain_file_str[reward_index:].find(";") + reward_index
-        reward = self.domain_file_str[reward_index:reward_end]
-        for nf in sorted(self.zero_nf_names):
-            pr = re.findall('{} = [-+]?[0-9]*\.?[0-9]+'.format(nf[0]), self.instance_file_str)
-            if nf[0] not in cpfs and nf[0] not in precond:
-                if len(pr) == 0:
-                    self.reward_unpara_nf_values.append(float(nf[2]))
-                    self.unpara_nf_values.append(float(nf[2]))
+        for nf, val_type, default, params in sorted(self.non_fluents):
+            if params is None:
+                if val_type is bool:
+                    # boolean unpara
+                    pr = re.findall("{}'?;".format(nf), file_str)
+                    if len(pr) > 0:
+                        self.non_fluent_values[nf] = 0 if "'" in pr[0] else 1
                 else:
-                    self.reward_unpara_nf_values.append(float(pr[0].split()[2]))
-                    self.unpara_nf_values.append(float(pr[0].split()[2]))
-            elif nf[0] not in reward:
-                if len(pr) == 0:
-                    self.transition_unpara_nf_values.append(float(nf[2]))
-                    self.unpara_nf_values.append(float(nf[2]))
-                else:
-                    self.transition_unpara_nf_values.append(float(pr[0].split()[2]))
-                    self.unpara_nf_values.append(float(pr[0].split()[2]))
+                    # numeric unpara
+                    pr = re.findall('{} = [-+]?[0-9]*\.?[0-9]+;'.format(nf), file_str)
+                    if len(pr) > 0:
+                        self.non_fluent_values[nf] = float(pr[0].split()[-1].strip(";"))
             else:
-                if len(pr) == 0:
-                    self.transition_unpara_nf_values.append(float(nf[2]))
-                    self.reward_unpara_nf_values.append(float(nf[2]))
-                    self.unpara_nf_values.append(float(pr[0].split()[2]))
+                values = []
+                if val_type is bool:
+                    # boolean para
+                    pr = re.findall("{}\(.*?\)'?;".format(nf), file_str)
+                    for c in pr:
+                        args = c[c.find("(") + 1:c.find(")")].replace(" ", "")
+                        values.append((args, 0 if "'" in pr[0] else 1))
                 else:
-                    self.transition_unpara_nf_values.append(float(pr[0].split()[2]))
-                    self.reward_unpara_nf_values.append(float(pr[0].split()[2]))
-                    self.unpara_nf_values.append(float(pr[0].split()[2]))
-        del cpfs, reward, precond
+                    # numeric para
+                    pr = re.findall('{}\(.*?\) = [-+]?[0-9]*\.?[0-9]+;'.format(nf), file_str)
+                    for c in pr:
+                        args = c[c.find("(") + 1:c.find(")")].replace(" ", "")
+                        values.append((args, float(c.split()[-1]).strip(";")))
+                if len(values) > 0:
+                    self.non_fluent_values[nf] = values
 
-        for k, nf in enumerate(sorted(self.unary_nf_names)):  # For all unary non-fluents
-            temp_flag = False
-            for key in self.type_of_nodes_in_graph:  # Non-fluent depends on an object which is present in the types of nodes (Always true??)
-                if nf[-1] in key:
-                    temp_flag = True
-            if not temp_flag:
-                continue
-            if nf[1] is not bool:  # Only for boolean non-fluents
-                continue
-            pr = re.findall('{}\(.*?;'.format(nf[0]), self.instance_file_str) # Check what object has this boolean non-fluent set to true
 
-            for key in self.para_state_of_objects_nf_values.keys():  # Add this non-fluent to each objects nf values (Boolean nf so for all objects)
-                self.para_state_of_objects_nf_values[key].append(nf[2])
-            for key in self.para_state_of_objects_nf_values_names.keys():
-                self.para_state_of_objects_nf_values_names[key].append(nf[0])
+    def parse_dot_file(self, dot_instance_file_str):  # Parse graph visualization dot files
+        # parameters from dbn
+        color = {  # Refer to the paper for an example of a dbn
+            'initial_state': 'lightblue',  # Initial State visualized in this color in dbn
+            'final_state': 'gold1',  # Final State Visualized in this color in the dbn
+            'action': 'olivedrab1'  # Action visualized in this color in the dbn
+        }
 
-            for c in pr:
-                node = c[c.find("(") + 1:c.find(")")]
-                node = node.strip().replace(' ', '')  # Node is the object for which this boolean is set to true
-                self.unary_nf_names_gnd.add(node)
-                for key in self.para_state_of_objects_nf_values.keys():
-                    if node in key:  # If object in some node for graph
-                        self.para_state_of_objects_nf_values[key][-1] = 1 - nf[2]  # Set it to true
-
-        for k, nf in enumerate(sorted(self.multiple_nf_names)):  # For all multiple non fluents (Repeat same thing as above)
-            if nf[-1] not in self.type_of_nodes_in_graph:
-                continue
-            if nf[1] is not bool:
-                continue
-            pr = re.findall('{}\(.*?;'.format(nf[0]), self.instance_file_str)
-            for key in self.para_state_of_objects_nf_values.keys():
-                self.para_state_of_objects_nf_values[key].append(nf[2])
-            for key in self.para_state_of_objects_nf_values_names.keys():
-                self.para_state_of_objects_nf_values_names[key].append(nf[0])
-            for c in pr:
-                node = c[c.find("(") + 1:c.find(")")]
-                node = node.strip().replace(' ', '')
-                self.multiple_nf_names_gnd.add(node)
-                if node in self.para_state_of_objects_nf_values.keys():
-                    self.para_state_of_objects_nf_values[node][-1] = 1 - nf[2]
-        return
-
-    def parse_dot_file(self):  # Parse graph visualization dot files
-        file_str = self.dot_instance_file_str.strip().split(';')
+        file_str = dot_instance_file_str.strip().split(';')
         for k, line in enumerate(file_str):  # For all lines in file_str
-            if self.color['final_state'] in line:  # Identify line as defining final state
+            if color['final_state'] in line:  # Identify line as defining final state
                 c = re.findall('\".*?\"', line)[0][1:-1]
                 if '$' in c:
                     obj = c[c.find('$'):c.find(')')].replace('$','').replace(' ','')  # Object associated with that node (c1,c2 in sysadmin) ((x1,x2) in navigation)
@@ -353,11 +278,10 @@ class InstanceParser(object):
                             state_var)  # Add all possible variables over c3 (running, on, off)
                 else:
                     self.unpara_state_names.add(c.replace('\'', ''))  # Unparametrized state variables (Which domains?)
-            elif self.color['action'] in line:  # Identify line as defining an action
+            elif color['action'] in line:  # Identify line as defining an action
                 c = line[:line.find('[color')].strip().replace('\"', '')
                 if '$' in c:
-                    obj = c[c.find('$'):c.find(')')].replace('$', '').replace(' ',
-                                                                            '')  # Variable over which action is parametrized (c2 in sysadmin)
+                    obj = c[c.find('$'):c.find(')')].replace('$', '').replace(' ','')  # Variable over which action is parametrized (c2 in sysadmin)
                     action_var = c[:c.find('(')].replace('$', '')  # Action var (reboot in sysadmin)
                     self.object_names.add(obj)
                     self.para_action_names.add(action_var)
@@ -418,6 +342,19 @@ class InstanceParser(object):
             self.num_to_action_template[k+1] = tp
         for k, tp in enumerate(sorted(self.para_action_names)):
             self.num_to_action_template[k+num_unpara_actions] = tp
+
+        self.action_templates = [0] * len(self.num_to_action)
+        self.action_params = [None] * len(self.num_to_action)
+        for action_num, k in enumerate(self.num_to_action):
+            self.action_params[action_num] = []
+            if "(" in k:
+                k = k.split("(")
+                template_num = self.action_template_to_num[k[0]]
+                self.action_templates[action_num] = template_num
+                for o in k[1].split(")")[0].split(","):
+                    self.action_params[action_num].append(o)
+            else:
+                self.action_templates[action_num] = self.action_template_to_num[k]
 
 
     def get_attr(self, attr):
@@ -790,9 +727,36 @@ class InstanceParser(object):
         else:
             return -1
 
-    def parse_formula(self, formula, state_var, flag):
-        self.formulae[self.state_to_num[state_var]] = self.get_partial_formula(formula)
-        self.reward_formula = self.get_partial_formula(self.reward_str)
+    def parse_formula(self, formula, state_var):
+        var_num = self.state_to_num[state_var]
+        self.formulae_str[state_var] = formula
+        self.formulae[var_num] = self.get_partial_formula(formula)
+
+    def find_dependencies(self, state_var):
+        formula = self.formulae_str[state_var]
+        if 'switch' in formula:
+            formula = formula[7:-1].strip()
+        brackets = []
+        i = 0
+        j = 0
+        while (i < len(formula)):
+            j = i
+            if formula[i] == '(':
+                count = 0
+                while (j < len(formula)):
+                    if (formula[j] == '('):
+                        count += 1
+                    elif formula[j] == ')':
+                        count -= 1
+                    if count == 0:
+                        break
+                    j += 1
+                if formula[j] == ')':
+                    brackets.append(formula[i:j + 1])
+                i = j + 1
+            else:
+                i += 1
+        return [re.findall('\$a\(\d+\).*?\$s\(\d+\)', bac) for bac in brackets if '$c(0)' not in bac]
 
     def represents_float(self, s):
         try:
