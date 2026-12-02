@@ -81,7 +81,7 @@ class LMCutDataGenerator:
 		self.cutter = Cutter(planner_exts)
 		self._actions = []
 		self._action_map = dict()
-		for action in actions:
+		for action in actions[:-1]: # remove noop
 			self._actions.append(action.replace("(", "-").replace(")", "").replace(" ", "-"))
 		print("action lm-cut initialized.", flush=True)
 

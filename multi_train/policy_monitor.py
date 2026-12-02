@@ -2,6 +2,8 @@ import os, time, math
 import numpy as np
 from tqdm import tqdm
 
+from multi_train.rddl import make_domain_printer
+
 class PolicyMonitor(object):
 	def __init__(self, envs, domain, verbose=False):
 		self.domain = domain
@@ -35,6 +37,7 @@ class PolicyMonitor(object):
 			length = 0
 			episode_start = time.time()
 			if self._verbose:
+				env_printer = make_domain_printer(env.instance_parser)
 				print("----------------------------\n\n") 
 			while not (terminated or truncated):
 				#  Update file name for plotting
@@ -51,9 +54,9 @@ class PolicyMonitor(object):
 				next_state, reward, terminated, truncated, = env.sim.transition(action)
 				if self._verbose:
 					print("Timestep: ", length)
-					state_str = env.get_state_str(state)
+					state_str = env_printer.get_state_str(state)
 					print("State: " + state_str)
-					action_str = env.get_action_str(action)
+					action_str = env_printer.get_action_str(action)
 					print("Action taken:", action_str)
 					print("Reward:", reward)
 					print("--------------------------------------------------------------\n\n")

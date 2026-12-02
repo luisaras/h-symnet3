@@ -103,7 +103,7 @@ class PlannerWrapper:
 	def __init__(self, instance_name, state_heuristics, action_heuristics, instance_parser, ppddl_file=None):
 		self.problem = instance_name
 		self._ppddl_file = ppddl_file
-		self._actions = [symnet2ssipp_action(a) for a in instance_parser.num_to_action]
+		self._actions = [symnet2ssipp_action(a) for a in instance_parser.num_to_action] + ["noop"]
 		self._var_names = instance_parser.num_to_state
 		self._horizon = instance_parser.horizon
 		self._state_h_names = state_heuristics

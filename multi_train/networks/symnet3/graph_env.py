@@ -136,7 +136,10 @@ class GraphEnv(Env):
 			mask = self.get_prune_mask(state)
 			actions = tf.where(mask != 0)
 			i = np.random.randint(0, tf.shape(actions)[0])
-			return actions[i].numpy()
+			num = actions[i].numpy()
+			if num >= self.get_num_actions():
+				return -1
+			return num
 		else:
 			return super().select_random_action(state)
 
@@ -144,7 +147,10 @@ class GraphEnv(Env):
 		if self.prune_actions:
 			mask = self.get_prune_mask(state)
 			scores -= 10e9 * (1.0 - mask)
-		return tf.argmax(scores).numpy()
+		num = tf.argmax(scores).numpy()
+		if num >= self.get_num_actions():
+			return -1
+		return num
 
 	def sample_actions(self, states, probs):
 		batch_size = tf.shape(probs)[0]
@@ -156,9 +162,10 @@ class GraphEnv(Env):
 		return tf.random.categorical(logits=tf.math.log(probs), num_samples=batch_size, dtype=tf.int32)  # Return sampled actions
 		        
 	def get_prune_mask(self, state):
-		# TODO
-		return tf.ones([self.get_num_actions()])
-
+		# TODO: for now, just ignores noop
+		mask = tf.ones([self.get_num_actions() + 1])
+		mask[-1] = 0
+		return mask
 
 #@tf.function
 def prune_probs(probs, mask, axis=0):

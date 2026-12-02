@@ -64,6 +64,7 @@ class SymNetRDDLSimulator(RDDLSimulator):
 
 	def _get_next_state(self, s: tuple, a: int) -> tuple[tuple, float]:
 		# Convert state and action to c-types
+		a += 1 # noop
 		array = (ctypes.c_double * len(s))(*s) # C array
 		action = (ctypes.c_int)(a)
 		# Call Simulator

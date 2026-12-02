@@ -33,8 +33,9 @@ class SupervisedDataset():
 			states.append(state)
 
 		states = np.stack(states)
+		N = env.get_num_actions() + 1
 
-		actions = np.expand_dims(np.array(df[2].apply(lambda x: env.get_action_num(x)), dtype="float32"), axis=-1)
+		actions = np.expand_dims(np.array(df[2].apply(lambda x: env.get_action_num(x) % N), dtype="float32"), axis=-1)
 		rewards = np.expand_dims(np.array(df[3], dtype="float32"), -1)
 
 		if my_config.last_in_dataset:
@@ -87,8 +88,8 @@ class SupervisedDataset():
 		np.random.shuffle(combined_dataset)
 		states = combined_dataset[:, :-1]
 		states = [tuple(states[i]) for i in range(states.shape[0])]
-		actions = combined_dataset[:, -1]
-
 		# one hot actions
-		actions = np.eye(env.get_num_actions())[actions.astype(np.int32)]
+		actions = combined_dataset[:, -1]
+		actions = np.eye(N)[actions.astype(np.int32)]
+
 		self.dataset[env.get_instance_num()] = (env, states, tf.convert_to_tensor(actions))

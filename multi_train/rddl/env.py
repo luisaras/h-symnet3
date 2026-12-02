@@ -33,17 +33,17 @@ class Env(object):
 		return [self.instance_parser.get_attr(name) for _ in range(batch_size)]
 
 	def get_num_actions(self):
-		return len(self.instance_parser.num_to_action)
+		return self.instance_parser.num_actions
 
 	def get_action_num(self, name) -> str:
-		if name == 'noop()': # PROST action
-			return 0
+		if name == 'noop()' or name == 'noop': # PROST action
+			return -1
 		else:
 			return self.instance_parser.action_to_num[name]
 
 	def select_random_action(self, state) -> int:
-		i = np.random.randint(0, self.get_num_actions())
-		return i
+		# Include noop
+		return np.random.randint(0, self.get_num_actions()+1) - 1
 
 	# Debug stuff
 

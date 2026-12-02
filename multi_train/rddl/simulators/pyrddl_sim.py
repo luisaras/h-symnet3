@@ -7,7 +7,7 @@ class PyRDDLSimulator(RDDLSimulator):
 	def __init__(self, instance_parser, truncate_episodes):
 		super().__init__(instance_parser, truncate_episodes)
 		self._env = RDDLEnv(instance_parser.domain_file, instance_parser.instance_file)
-		self._action_keys = [rddl_str_to_gym_key(a) for a in instance_parser.num_to_action[1:]]
+		self._action_keys = [rddl_str_to_gym_key(a) for a in instance_parser.num_to_action]
 		self._var_numbers = {rddl_str_to_gym_key(v): i for v, i in instance_parser.state_to_num.items()}
 		self._num_vars = instance_parser.num_state_vars
 
@@ -32,8 +32,8 @@ class PyRDDLSimulator(RDDLSimulator):
 
 	def _num_to_gym_action(self, action_var: int):
 		action = {key: False for key in self._action_keys}
-		if action_var > 0:
-			gym_key = self._action_keys[action_var-1]
+		if action_var >= 0:
+			gym_key = self._action_keys[action_var]
 			action[gym_key] = True
 		return action
 

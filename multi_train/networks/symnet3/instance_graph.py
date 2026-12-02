@@ -23,7 +23,36 @@ class InstanceGraph(InstanceParser):
         self.merged_model = merged_model # Add new edges between new nodes for non-fluents and gnd objects
         self.split_dbn = split_dbn # Add layer of type edges (one layer for each type pair of connected nodes)
         
-        self.store_nf_values()
+        self.dot_file = os.path.join(self.domain_folder, "dbn", self.domain + "_inst_mdp__" + self.instance + ".dot")
+        # DBN
+        if os.path.isfile(self.dot_file):
+            with open(self.dot_file) as f:
+                dot_instance_file_str = f.read()
+        else:
+            raise ValueError(f"File {self.dot_file} doesn't exist. Run './prepare_instance.sh {self.domain} {self.instance}' first.")
+
+        self.object_names = set()  # contains name of nodes from dbn
+        self.para_state_names = set()  # contains name of state templates
+        self.para_action_names = set()  # contains name of action templates
+        self.state_object_names = set()  # contains name of nodes(states) from dbn
+        self.para_state_of_objects = {}  # contains fluent state template for an object
+        self.action_object_names = set()  # contains name of nodes(actions) from dbn
+        self.para_action_of_objects = {}  # contains action template for an object
+        self.para_state_connections = set()  # contains tuple of (state object,state object) connections in objects
+        self.para_action_connections = set()  # contains tuple of (state object,action object) connections in objects
+        self.unpara_action_connections = set()
+        self.unpara_state_names = set()  # contains name of state templates (unparameterized)
+        self.unpara_action_names = set()  # contains name of action templates (unparameterized)
+        self.parse_dot_file(dot_instance_file_str)
+        
+        # Vishal Start: To count max arity of any non-fluent
+        self.max_arity = 0
+        for fluent in self.non_fluents + self.state_fluents:
+            if fluent[-1] is None: continue
+            arity = fluent[-1].count(",") + 1
+            if self.max_arity < arity:
+                self.max_arity = arity
+        # Vishal End
 
         self.unpara_vars = set() # contains the name of unparameterised state variables
         self.build_graph()
@@ -41,144 +70,102 @@ class InstanceGraph(InstanceParser):
                 else:
                     self.type_encoding[node_index][type_key] = 0
 
-    def store_nf_values(self):
-        self.unary_non_fluents = []  # Non-fluents with one parameters
-        self.multary_non_fluents = []
-        self.unpara_nf_values = []
-        for nf in self.non_fluents:
-            if nf[-1] is None:
-                if nf[0] in self.non_fluent_values:
-                    self.unpara_nf_values.append(self.non_fluent_values[nf[0]])
+    def parse_dot_file(self, dot_instance_file_str):  # Parse graph visualization dot files
+        # parameters from dbn
+        color = {  # Refer to the paper for an example of a dbn
+            'initial_state': 'lightblue',  # Initial State visualized in this color in dbn
+            'final_state': 'gold1',  # Final State Visualized in this color in the dbn
+            'action': 'olivedrab1'  # Action visualized in this color in the dbn
+        }
+
+        file_str = dot_instance_file_str.strip().split(';')
+        for k, line in enumerate(file_str):  # For all lines in file_str
+            if color['final_state'] in line:  # Identify line as defining final state
+                c = re.findall('\".*?\"', line)[0][1:-1]
+                if '$' in c:
+                    obj = c[c.find('$'):c.find(')')].replace('$','').replace(' ','')  # Object associated with that node (c1,c2 in sysadmin) ((x1,x2) in navigation)
+                    state_var = c[:c.find('\'')].replace('$','')  # The predicate variable (running in sysadmin, robot-at in navigation)
+                    self.object_names.add(obj)
+                    self.para_state_names.add(state_var)
+                    if obj not in self.para_state_of_objects:
+                        self.para_state_of_objects[obj] = set({state_var})  # Set state of say c3 to running (sysadmin)
+                    else:
+                        self.para_state_of_objects[obj].add(
+                            state_var)  # Add all possible variables over c3 (running, on, off)
                 else:
-                    self.unpara_nf_values.append(nf[2]) # Default value
-            elif "," in nf[-1]:
-                self.multary_non_fluents.append(nf)
-            else:
-                self.unary_non_fluents.append(nf)
+                    self.unpara_state_names.add(c.replace('\'', ''))  # Unparametrized state variables (Which domains?)
+            elif color['action'] in line:  # Identify line as defining an action
+                c = line[:line.find('[color')].strip().replace('\"', '')
+                if '$' in c:
+                    obj = c[c.find('$'):c.find(')')].replace('$', '').replace(' ','')  # Variable over which action is parametrized (c2 in sysadmin)
+                    action_var = c[:c.find('(')].replace('$', '')  # Action var (reboot in sysadmin)
+                    self.object_names.add(obj)
+                    self.para_action_names.add(action_var)
+                    if obj not in self.para_action_of_objects:
+                        self.para_action_of_objects[obj] = set({action_var})  # Set action of say c3 to reboot
+                    else:
+                        self.para_action_of_objects[obj].add(action_var)
+                else:
+                    self.unpara_action_names.add(c.replace('$', ''))  # Unparametrized Action variables (For instance a reset action which resets the whole instance)
+            elif '->' in line:  # Defines a edge in the DBN (In the bipartite graph)
+                # "fluent(arg)" -> "fluent(arg)"
+                sp = line.split('->')
+                f = sp[0].strip().replace('$','')
+                t = sp[1].strip().replace('$','')
 
-        # Vishal Start: To count max arity of any non-fluent
-        self.max_arity = 0
-        for fluent in self.non_fluents + self.state_fluents:
-            if fluent[-1] is None: continue
-            arity = fluent[-1].count(",") + 1
-            if self.max_arity < arity:
-                self.max_arity = arity
-        
-        self.type_of_nodes_in_graph = set(self.domain_object_types)  # types of state nodes
+                # State of the node from which edge starts (running)
+                from_fluent = f[f.find('\"')+1:f.find('(')]
 
-        for ob_name in self.object_names:  # Types of nodes in graph (Say an object is a computer and bird, and one object is computer - two types of nodes in the graph)
-            temp = ob_name.split(',')
-            temp = [self.object_name_to_type[i] for i in temp]
-            self.type_of_nodes_in_graph.add(','.join(temp))
+                from_obj = ""
+                if f.find('(') != -1:
+                    # Parameters from which edge starts (c1)
+                    from_obj = f[f.find('(')+1:f.find(')')].replace(' ','')  
 
-        for nf in self.multary_non_fluents:
-            self.type_of_nodes_in_graph.add(nf[-1])
-        # Vishal End
+                #to_var = t[t.find('\"') + 1:t.find('(')].replace('$', '').replace('\'', '')
+                to_obj = ""
+                if t.find('(') != -1:
+                    to_obj = t[t.find('(')+1:t.find(')')].replace(' ', '')
+                else:
+                    continue # No nodes involved
 
-        self.para_state_of_objects_nf_values = {}  # contains vector of nf values for nodes
-        self.para_state_of_objects_nf_values_names = {}  # ?
-        for k in self.para_state_of_objects.keys():
-            self.para_state_of_objects_nf_values[k] = []  #
-            self.para_state_of_objects_nf_values_names[k] = []
+                if from_obj == "": # No parameter
+                    if from_fluent in self.unpara_action_names: # Unparameterized action fluent
+                        # Add connection between action and node
+                        self.unpara_action_connections.add((from_fluent, to_obj))
+                    continue # Unparameterized state fluent
+                elif from_fluent in self.para_state_names: # Parameterized state fluent
+                    # Add connection between two nodes
+                    self.para_state_connections.add((from_obj, to_obj)) 
+                elif from_fluent in self.para_action_names: # Parameterized action fluent
+                    # Add connection between the action+node to node
+                    self.para_action_connections.add((to_obj, from_obj, from_fluent))  
 
-        for nf in self.unary_non_fluents:  # For all unary non-fluents
-            temp_flag = False
-            for key in self.type_of_nodes_in_graph:  # Non-fluent depends on an object which is present in the types of nodes (Always true??)
-                if nf[-1] in key:
-                    temp_flag = True
-            if not temp_flag:
-                continue
-            if nf[1] is not bool:  # Only for boolean non-fluents
-                continue
-            for key in self.para_state_of_objects.keys():  # Add this non-fluent to each objects nf values (Boolean nf so for all objects)
-                self.para_state_of_objects_nf_values[key].append(nf[2]) # Default
-                self.para_state_of_objects_nf_values_names[key].append(nf[0])
-
-            if nf[0] in self.non_fluent_values:
-                for node, value in self.non_fluent_values[nf[0]]:
-                    for key in self.para_state_of_objects_nf_values.keys():
-                        if node in key:  # If object in some node for graph
-                            self.para_state_of_objects_nf_values[key][-1] = value
-        
-        self.multary_nf_nodes = set()
-        for nf in self.multary_non_fluents:  # For all multiple non fluents (Repeat same thing as above)
-            if nf[-1] not in self.type_of_nodes_in_graph:
-                continue
-            if nf[1] is not bool:
-                continue
-            for key in self.para_state_of_objects.keys():
-                self.para_state_of_objects_nf_values[key].append(nf[2]) # Default
-                self.para_state_of_objects_nf_values_names[key].append(nf[0])
-            if nf[0] in self.non_fluent_values:                
-                for node, value in self.non_fluent_values[nf[0]]:
-                    self.multary_nf_nodes.add(node)
-                    if node in self.para_state_of_objects_nf_values.keys():
-                        self.para_state_of_objects_nf_values[node][-1] = value
-
+        self.state_object_names = set(self.para_state_of_objects.keys())  # Obvious
+        self.action_object_names = set(self.para_action_of_objects.keys())  # Obvious
 
     def build_graph(self):
-        # 1. Create nodes of the instance graph
-        self.node_dict = {}  # Node in the dbn to index dict
-        self.extended_node_dict = {}  # Extended node_dict
-        for k, obj in enumerate(sorted(self.state_object_names)):
-            self.node_dict[obj] = k
-            self.extended_node_dict[obj] = k
-        for k, obj in enumerate(sorted(self.action_object_names - self.state_object_names)):
-            self.extended_node_dict[obj] = k + len(self.state_object_names)
-        self.fluent_nodes = list(range(len(self.node_dict)))
-        
-        # Vishal Start: Add new Nodes for non-fluents and gnd objects
-        offset = len(self.node_dict)
-        k = 0
-        for obj in sorted(set(self.object_name_to_type.keys())):
-            if obj not in self.node_dict:
-                self.node_dict[obj] = k + offset
-                k += 1
-        # No need to add unary as individual objects
-        offset = len(self.node_dict)
-        k = 0
-        for obj in sorted(self.multary_nf_nodes):
-            if obj not in self.node_dict:
-                self.node_dict[obj] = k + offset
-                k += 1
+        self.build_nodes()
 
-        for key in sorted(self.node_dict.keys()):
-            self.para_state_of_objects_nf_values[key] = []
-            self.para_state_of_objects_nf_values_names[key] = []
-        for nf in self.unary_non_fluents + self.multary_non_fluents:  # For all unary non-fluents
-            if "," in nf[-1]:
-                if nf[-1] not in self.type_of_nodes_in_graph:
-                    print("Parse_instance.build_graph: Should not happen: all keys should be there")
-                    exit(-1)
-            else: # unary
-                temp_flag = False
-                for key in self.type_of_nodes_in_graph:  # Non-fluent depends on an object which is present in the types of nodes (Always true??)
-                    if nf[-1] in key:
-                        temp_flag = True
-                if not temp_flag:
-                    continue
-            for key in self.node_dict.keys():  # Add this non-fluent to each objects nf values (Boolean nf so for all objects)
-                self.para_state_of_objects_nf_values[key].append(nf[2]) # Default
-                self.para_state_of_objects_nf_values_names[key].append(nf[0])
-            if nf[0] in self.non_fluent_values:
-                for node, value in self.non_fluent_values[nf[0]]:
-                    self.para_state_of_objects_nf_values[node][-1] = value
+        num_unpara_actions = len(self.unpara_action_names) + 1  # No-operation + unparametrized actions
+        self.action_template_to_num = {}  # Action template to number mapping
+        self.action_template_to_num["noop"] = 0
+        for k, tp in enumerate(sorted(self.unpara_action_names)):
+            self.action_template_to_num[tp] = k + 1
+        for k, tp in enumerate(sorted(self.para_action_names)):
+            self.action_template_to_num[tp] = k + num_unpara_actions
 
-        # Vishal End: Add non-fluent values again due to adding new nodes.
-
-        self.nf_features = [None] * len(self.node_dict)  # NF Features for each node
-        # for key, item in self.para_state_of_objects_nf_values.items():
-        for key, i in self.node_dict.items():
-            self.nf_features[i] = self.para_state_of_objects_nf_values[key]  # Assign features for each node
-        if len(self.nf_features) > 0 and self.nf_features[0] is not None:
-            self.nonfluent_feature_dims = len(self.nf_features[0])
-        else:
-            self.nonfluent_feature_dims = 0
-        self.graph_nonfluent_feature_dims = len(self.unpara_nf_values)
-
-        self.fluent_state_dict = {}
-        for i, sn in enumerate(sorted(self.para_state_names)):
-            self.fluent_state_dict[sn] = i  # State to index
+        self.action_templates = [0] * (self.num_actions + 1)
+        self.action_arg_nodes = [[]] * (self.num_actions + 1)
+        for action_num, action_name in enumerate(self.num_to_action):
+            self.action_arg_nodes[action_num] = []
+            if "(" in action_name:
+                action_name = action_name.split("(")
+                template_num = self.action_template_to_num[action_name[0]]
+                self.action_templates[action_num] = template_num
+                for o in action_name[1].split(")")[0].split(","):
+                    self.action_arg_nodes[action_num].append(self.node_dict[o])
+            else:
+                self.action_templates[action_num] = self.action_template_to_num[action_name]
 
         # To see if any of the action of this type affects something
         #self.templates_with_effects = {self.action_template_to_num[i]:False for i in self.action_template_to_num.keys()}
@@ -199,8 +186,8 @@ class InstanceGraph(InstanceParser):
                 self.action_effect_nodes[action_num].add(node_num)
             for k, v in list(self.action_effect_nodes.items()):
                 self.action_effect_nodes[k] = tuple(v)
-            self.action_effect_nodes[0] = tuple()
-        self.action_arg_nodes = [[self.node_dict[o] for o in p] for p in self.action_params]
+            self.action_effect_nodes[-1] = tuple()
+        
 
         # Building adjacency lists
         self.build_adjacency_lists()
@@ -209,21 +196,104 @@ class InstanceGraph(InstanceParser):
         for k in sorted(self.action_to_num.keys()):
             if k.find('(') == -1:  # Unpara action
                 self.extended_detailed_action[self.action_to_num[k]] = (
-                self.action_template_to_num[k], -1, -1)  # Unpara actions
+                    self.action_template_to_num[k], -1, -1)  # Unpara actions
                 continue
             action_num = self.action_to_num[k]
-            action_template = k.split('(')[0]
+            action_template = self.action_templates[action_num]
             action_obj = k.split('(')[1].split(')')[0]
             if action_obj in self.node_dict:
                 self.extended_detailed_action[action_num] = (
-                self.action_template_to_num[action_template], self.extended_node_dict[action_obj],
-                self.node_dict[action_obj])
+                    action_template,
+                    self.extended_node_dict[action_obj],
+                    self.node_dict[action_obj])
             else:
                 self.extended_detailed_action[action_num] = (
-                self.action_template_to_num[action_template], self.extended_node_dict[action_obj], -1)
-        self.extended_detailed_action[0] = (0, -1)
+                    action_template,
+                    self.extended_node_dict[action_obj], 
+                    -1)
         
+        self.fluent_feature_dims = len(self.para_state_names) + len(self.unpara_vars)
+        self.graph_fluent_feature_dims = len(self.unpara_state_names)
+
         print("Graph built")
+
+
+    def build_nodes(self):
+        unary_non_fluents = []  # Non-fluents with one parameters
+        multiary_non_fluents = []
+        self.unpara_nf_values = []
+        for nf in self.non_fluents:
+            if nf[-1] is None:
+                if nf[0] in self.non_fluent_values:
+                    self.unpara_nf_values.append(self.non_fluent_values[nf[0]])
+                else:
+                    self.unpara_nf_values.append(nf[2]) # Default value
+            elif "," in nf[-1]:
+                multiary_non_fluents.append(nf)
+            else:
+                unary_non_fluents.append(nf)
+
+        # Vishal Start
+        self.type_of_nodes_in_graph = set(self.domain_object_types)  # types of state nodes
+        for ob_name in self.object_names:  # Types of nodes in graph (Say an object is a computer and bird, and one object is computer - two types of nodes in the graph)
+            temp = ob_name.split(',')
+            temp = [self.object_name_to_type[i] for i in temp]
+            self.type_of_nodes_in_graph.add(','.join(temp))
+        for nf in multiary_non_fluents:
+            self.type_of_nodes_in_graph.add(nf[-1])
+        # Vishal End
+
+        # 1. Create nodes of the instance graph
+        self.node_dict = {}  # Node in the dbn to index dict
+        self.extended_node_dict = {}  # Extended node_dict
+        for k, obj in enumerate(sorted(self.state_object_names)):
+            self.node_dict[obj] = k
+            self.extended_node_dict[obj] = k
+        for k, obj in enumerate(sorted(self.action_object_names - self.state_object_names)):
+            self.extended_node_dict[obj] = k + len(self.state_object_names)
+        self.fluent_nodes = list(range(len(self.node_dict)))
+        
+        # Vishal Start: Add new Nodes for non-fluents and gnd objects
+        k = len(self.node_dict)
+        for obj in sorted(set(self.object_name_to_type.keys())):
+            if obj not in self.node_dict:
+                self.node_dict[obj] = k
+                k += 1
+        for nf in multiary_non_fluents: # No need to add unary as individual objects
+            if nf[-1] not in self.type_of_nodes_in_graph:
+                continue            
+            if nf[1] is not bool: # Only for boolean non-fluents (why?)
+                continue
+            if nf[0] in self.non_fluent_values:   
+                for obj, value in self.non_fluent_values[nf[0]]:
+                    if obj not in self.node_dict: # and value == 1?
+                        self.node_dict[obj] = k
+                        k += 1
+        # Vishal End
+
+        self.nf_features = [[] for _ in self.node_dict.keys()]  # NF Features for each node
+        for nf in unary_non_fluents + multiary_non_fluents:  # For all unary non-fluents
+            if "," in nf[-1]:
+                if nf[-1] not in self.type_of_nodes_in_graph:
+                    print("Parse_instance.build_graph: Should not happen: all keys should be there")
+                    exit(-1)
+            else: # unary
+                temp_flag = False
+                for key in self.type_of_nodes_in_graph:  # Non-fluent depends on an object which is present in the types of nodes (Always true??)
+                    if nf[-1] in key:
+                        temp_flag = True
+                if not temp_flag:
+                    continue
+            for key, i in self.node_dict.items():  # Add this non-fluent to each objects nf values (Boolean nf so for all objects)
+                self.nf_features[i].append(nf[2]) # Default
+            if nf[0] in self.non_fluent_values:
+                for node, value in self.non_fluent_values[nf[0]]:
+                    i = self.node_dict[node]
+                    self.nf_features[i][-1] = value
+
+        self.fluent_state_dict = {}
+        for i, sn in enumerate(sorted(self.para_state_names)):
+            self.fluent_state_dict[sn] = i  # State to index
 
     def build_adjacency_lists(self):
         extra_adj = 1
@@ -232,8 +302,7 @@ class InstanceGraph(InstanceParser):
             extra_adj += 2
         if self.add_edge_type:
             extra_adj += self.max_arity
-        self.adjacency_lists = [{} for _ in range(len(
-            self.action_template_to_num.keys()) + extra_adj)]  # the kth adjacency list defines adjacency due to kth action template (Into different decoders?)
+        self.adjacency_lists = [{} for _ in range(self.get_num_action_templates() + extra_adj)]  # the kth adjacency list defines adjacency due to kth action template (Into different decoders?)
         self.num_nodes = len(self.node_dict)
         if not self.remove_dbn:
             for a, b in sorted(self.para_state_connections):
@@ -322,7 +391,7 @@ class InstanceGraph(InstanceParser):
                             self.adjacency_lists[-1][self.node_dict[next_obj]].append(self.node_dict[obj])
 
 
-        for i in range(1, len(self.action_template_to_num.keys()) + 1):
+        for i in range(1, self.get_num_action_templates() + 1):
             self.adjacency_lists[i] = {k: [] for k in self.adjacency_lists[0].keys()}
 
         self.extended_adjacency_lists = deepcopy(self.adjacency_lists)
@@ -334,7 +403,6 @@ class InstanceGraph(InstanceParser):
                         ac_num, st_num = tuple(map(int, re.findall('\d+', dep)))
                     except ValueError:
                         continue
-                    ac_num += 1
                     ac = self.num_to_action[ac_num].replace(' ', '')
                     st = self.num_to_state[st_num].replace(' ', '')
                     template_name = self.action_template_to_num[ac.split('(')[0]]
@@ -355,9 +423,6 @@ class InstanceGraph(InstanceParser):
                             self.node_dict[node_name]]:
                             self.adjacency_lists[template_name][self.node_dict[node_name]].append(
                                 self.node_dict[node_name2])
-
-        self.fluent_feature_dims = len(self.para_state_names) + len(self.unpara_vars)
-        self.graph_fluent_feature_dims = len(self.unpara_state_names)
 
         if self.split_dbn:
             # Split edge type layers
@@ -386,7 +451,7 @@ class InstanceGraph(InstanceParser):
                 self.adjacency_lists[offset+idx][self.node_dict[start]].append(self.node_dict[end])
 
         # Add adjacency lists of object nodes
-        for i in range(1, len(self.action_template_to_num.keys()) + 1):
+        for i in range(1, self.get_num_action_templates() + 1):
             self.extended_adjacency_lists[i] = {k: [] for k in range(len(self.object_names))}
         for i in range(len(self.object_names)):
             if i not in self.extended_adjacency_lists[0].keys():
@@ -439,12 +504,11 @@ class InstanceGraph(InstanceParser):
 
         for st in self.para_state_names:  # For each fluent
             for node in self.state_object_names:  # For each parameter of the fluent (a vertex in the graph - rememberd dbn)
-                stn = st + '(' + node + ')'
                 node_index = self.node_dict[node]
                 fluent_index = self.fluent_state_dict[st]
                 try:  # Assign features from the mapping of nodes and states to indices
-                    var_index = self.state_to_num[stn]
-                    value = float(state[var_index])
+                    var_num = self.state_to_num[st + '(' + node + ')']
+                    value = float(state[var_num])
                 except KeyError as e:
                     value = 0
                 f_features[node_index][fluent_index] = value
@@ -452,10 +516,10 @@ class InstanceGraph(InstanceParser):
         return f_features
 
     def get_graph_fluent_features(self, state: tuple):
-        gf = []
-        for key, i in self.state_to_num.items():
-            if key in self.unpara_state_names:  # If unparametrized fluents , append it to the graph embedding
-                gf.append(state[i])
+        gf = [0] * self.graph_fluent_feature_dims
+        for i, key in enumerate(sorted(self.unpara_state_names)):
+            if key in self.state_to_num:
+                gf[i] = state[self.state_to_num[key]] # If unparametrized fluents , append it to the graph embedding
         gf.append(self.horizon)
         return gf
 
@@ -466,7 +530,7 @@ class InstanceGraph(InstanceParser):
             if action_num in self.action_effect_nodes:
                 eff_nodes = self.action_effect_nodes[action_num] # Effect nodes
             else:
-                eff_nodes = self.action_effect_nodes[0] # empty tuple
+                eff_nodes = self.action_effect_nodes[-1] # empty tuple
         else:
             eff_nodes = None
         return template_num, arg_nodes, eff_nodes

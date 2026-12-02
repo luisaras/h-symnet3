@@ -153,13 +153,13 @@ class SymNet3(tf.keras.Model):
         return tf.concat(filtered + extend, axis=1)
 
     def get_action_scores(self, states, env, node_embedding, global_features, training):
-        action_scores = [0 for i in range(env.get_num_actions())]  # Score of each action
+        action_scores = [0] * (env.get_num_actions() + 1)  # Score of each action
         batch_size = len(states)
 
         # Number of actions X Number of states in the batch X Number of features 
         action_heuristics = env.get_action_inputs(states)
 
-        for i in range(len(action_scores)):
+        for i in range(-1, env.get_num_actions()):
             template_num, arg_nodes, eff_nodes = env.instance_parser.get_action_nodes(i)
 
             global_embed = [global_features]
