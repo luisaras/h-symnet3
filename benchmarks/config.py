@@ -53,55 +53,56 @@ ex_blocksworld = {
 }
 
 # TT: Grid sizes are 91, 120, 153, 190
+# [3, 6, 10, 15, 21, 28, 36, 45, 55, 66, 78, 91, 105, 120, 136, 153, 171, 190]
 triangle_tireworld = {
     'triangle_tireworld-ippc-train': [
         {'param_name': 'output-dir', 'type': str},
         {'param_name': 'instance-name', 'type': str},
-        {'param_name': 'n_locations', 'type': int, 'min': 28, 'max': 55},
-        {'param_name': 'prob', 'type': float, 'min': 0.1, 'max': 0.6},
-        {'param_name': 'horizon', 'type': int, 'min': 60, 'max': 60},
+        {'param_name': 'n_rows', 'type': int, 'min': 2, 'max': 4},
+        {'param_name': 'prob', 'type': float, 'min': 0, 'max': 0.5},
+        {'param_name': 'horizon', 'type': int, 'min': 30, 'max': 30},
     ],
     'triangle_tireworld-ippc-val': [
         {'param_name': 'output-dir', 'type': str},
         {'param_name': 'instance-name', 'type': str},
-        {'param_name': 'n_locations', 'type': int, 'min': 66, 'max': 66},
-        {'param_name': 'prob', 'type': float, 'min': 0.1, 'max': 0.6},
-        {'param_name': 'horizon', 'type': int, 'min': 80, 'max': 80},
+        {'param_name': 'n_rows', 'type': int, 'min': 4, 'max': 5},
+        {'param_name': 'prob', 'type': float, 'min': 0, 'max': 0.25},
+        {'param_name': 'horizon', 'type': int, 'min': 40, 'max': 40},
     ],
     'triangle_tireworld-ippc-test': [
         {'param_name': 'output-dir', 'type': str},
         {'param_name': 'instance-name', 'type': str},
-        {'param_name': 'n_locations', 'type': int, 'min': 78, 'max': 78},
-        {'param_name': 'prob', 'type': float, 'min': 0.1, 'max': 0.6},
-        {'param_name': 'horizon', 'type': int, 'min': 100, 'max': 100},
+        {'param_name': 'n_rows', 'type': int, 'min': 5, 'max': 6},
+        {'param_name': 'prob', 'type': float, 'min': 0, 'max': 0.5},
+        {'param_name': 'horizon', 'type': int, 'min': 50, 'max': 50},
     ],
     'triangle_tireworld-debug1': [
         {'param_name': 'output-dir', 'type': str},
         {'param_name': 'instance-name', 'type': str},
-        {'param_name': 'n_locations', 'type': int, 'min': 3, 'max': 3},
+        {'param_name': 'n_rows', 'type': int, 'min': 2, 'max': 2},
         {'param_name': 'prob', 'type': float, 'min': 0, 'max': 0},
-        {'param_name': 'horizon', 'type': int, 'min': 20, 'max': 20},
+        {'param_name': 'horizon', 'type': int, 'min': 10, 'max': 10},
     ],
     'triangle_tireworld-debug2': [
         {'param_name': 'output-dir', 'type': str},
         {'param_name': 'instance-name', 'type': str},
-        {'param_name': 'n_locations', 'type': int, 'min': 6, 'max': 6},
-        {'param_name': 'prob', 'type': float, 'min': 0, 'max': 0},
-        {'param_name': 'horizon', 'type': int, 'min': 20, 'max': 20},
+        {'param_name': 'n_rows', 'type': int, 'min': 3, 'max': 3},
+        {'param_name': 'prob', 'type': float, 'min': 0.5, 'max': 0.5},
+        {'param_name': 'horizon', 'type': int, 'min': 30, 'max': 30},
     ],
     'triangle_tireworld-debug3': [
         {'param_name': 'output-dir', 'type': str},
         {'param_name': 'instance-name', 'type': str},
-        {'param_name': 'n_locations', 'type': int, 'min': 6, 'max': 6},
+        {'param_name': 'n_rows', 'type': int, 'min': 3, 'max': 3},
         {'param_name': 'prob', 'type': float, 'min': 0, 'max': 0},
         {'param_name': 'horizon', 'type': int, 'min': 20, 'max': 20},
     ],
     'triangle_tireworld-debug4': [
         {'param_name': 'output-dir', 'type': str},
         {'param_name': 'instance-name', 'type': str},
-        {'param_name': 'n_locations', 'type': int, 'min': 10, 'max': 10},
-        {'param_name': 'prob', 'type': float, 'min': 0, 'max': 0},
-        {'param_name': 'horizon', 'type': int, 'min': 20, 'max': 20},
+        {'param_name': 'n_rows', 'type': int, 'min': 4, 'max': 4},
+        {'param_name': 'prob', 'type': float, 'min': 0.5, 'max': 0.5},
+        {'param_name': 'horizon', 'type': int, 'min': 30, 'max': 30},
     ],
 }
 
@@ -277,7 +278,6 @@ sysadmin = {
         {'param_name': 'horizon', 'type': int, 'min': 10, 'max': 10},
     ]
 }
-
 
 academic_advising = {
     'academic_advising-ippc-train': [ 

@@ -1,25 +1,34 @@
 
 # h-SymNet3.0
 
-Code for SymNet3.0: Exploiting Long-Range Influences in Learning Generalized Neural Policies for Relational MDPs, UAI 2023([link](https://openreview.net/forum?id=sWzgZUmJich))
+This is a version of SymNet3.0 using planning heuristics from SSiPP.
 
+Includes code for SymNet3.0: Exploiting Long-Range Influences in Learning Generalized Neural Policies for Relational MDPs, UAI 2023([link](https://openreview.net/forum?id=sWzgZUmJich))
 
+Linux only.
 
-## Instructions
+## Instalation
+
+1. Install any version of Python 3.
+2. If using Linux Subsystem for Windows (WSL), add env variable ``IS_WSL = true``.
+3. Run ``./install.sh`` to setup virtual env ``symnet-env``.
+4. Use script ``./prepare.py <domain> -s <setting>`` to generate and preprocess benchmark instances. Recommended domain ``navigation`` with setting ``debug`` for sanity test.
+
+## Experiments
+
+Use script ``./run.py`` to train and test models.
+
+Optionally, use ``./generate_plots.py`` to create plots and tables to compare results. 
+
+If you need to run any additional script "$1" manually, use ``./run_pyscript $1`` (for Python modules) or one of the following commands:
 
 ### For WSL:
-Enter env:
-```
-podman -v /mnt:/mnt symnet-env $1
-```
 
-
-Enter, run, and exit env:
 ```
 podman run --rm --env-host --userns=keep-id -v /mnt:/mnt -w $(pwd) --device "nvidia.com/gpu=all" symnet-env $1
 ```
 
-### For Linux:
+### For native Linux:
 ```
 podman --env-host --userns=keep-id -v $HOME:$HOME -w $(pwd) --device "/dev/nvidia0" --device "/dev/nvidiactl" --device "/dev/nvidia-uvm" -v "/usr/lib/x86_64-linux-gnu/nvidia:/host-nvidia:ro" --env "LD_LIBRARY_PATH=/host-nvidia" symnet-env
 ```

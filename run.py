@@ -5,45 +5,54 @@ import sys, os, io, ast, argparse, subprocess
 from pathlib import Path
 
 def parse_arguments():
-	formatter = lambda prog: argparse.ArgumentDefaultsHelpFormatter(
-		prog, max_help_position=38
+	formatter = lambda prog: argparse.RawTextHelpFormatter(
+		prog, max_help_position=35
 	)
 	parser = argparse.ArgumentParser(
 		description="Run SymNet3.0 in the directory defined "
 		"by environment variable SYMNET_ROOT.",
 		formatter_class=formatter,
 	)
-	parser.add_argument("domain", help="domain name")
-	parser.add_argument("-m", "--model", help="model type",
-		default="standard")
-	parser.add_argument("-d", "--model_dir", help="model directory",
-		default="models")
-	parser.add_argument("-w", "--n_workers", help="number of eval workers", 
-		type=int, default=1)
-	parser.add_argument("-t", "--train", help="number of train checkpoints (if none, it will only test trained models)\n" +
-											  "the total number of epochs is the number of checkpoints time the checkpoint frequency (10)", 
-		type=int, default=None)
-	parser.add_argument("-r", "--restore", help="load from (specified or last) checkpoint instead of training from scratch",
-		nargs="?", default="", const="-1")
-	parser.add_argument("-f", "--heuristics", help="heuristic features (lmc, hadd, hmax)",
-		nargs="*", default=[])
-	parser.add_argument("-x", "--n_samples", help="number of successor state samples",
-		type=int, default=0)
-	parser.add_argument("-s", "--setting",  help='"debug": for quick sanity tests (uses debug instances)\n' +
-												 '"local": for local tests (uses fewer instances)\n' +
-												 '"lr": long-range instances\n' +
-												 '"ippc": ippc instances\n' +
-												 '"det": deterministic instances\n',
+	parser.add_argument("domain",				help="domain name",
+		choices=["navigation", "ex_blocksworld", "triangle_tireworld"])
+	parser.add_argument("-s",	   "--setting", help="instance set\n" +
+													 '"debug": for quick sanity tests (uses debug instances)\n' +
+													 'ippc: ippc instances\n' +
+													 'det: deterministic instances\n' +
+													 'lr: long-range instances\n' +
+													 'suffix 1, 2, or 3: dataset size',
 		default="ippc2",
 		choices=["debug", "ippc1", "ippc2", "ippc3", "det2", "det3", "lr", "extra"])
-	parser.add_argument("-l", "--local", help="",
+	parser.add_argument("--no_venv",       		help="run locally instead of using the symnet venv",
 		action="store_true")
-	parser.add_argument("--lr",          help="for long-range tests",
-		action="store_true")
-	parser.add_argument("--ippc",          help="for long-range tests",
-		action="store_true")
-	parser.add_argument("--no_venv",       help="run locally instead of using the symnet venv",
-		action="store_true")
+
+	model = parser.add_argument_group(title="model training/testing parameters")
+
+	model.add_argument("-m",	     "--model", help="base model name",
+		default="standard",
+		choices=["standard", "lmc", "lmca"])
+	model.add_argument("-d",	 "--model_dir", help="model directory",
+		default="models")
+
+	model.add_argument("-w",	 "--n_workers", help="number of eval workers", 
+		type=int, default=1)
+	model.add_argument("-t",	     "--train", help="number of train checkpoints (if none, it will only test trained models)\n" +
+													 "the total number of epochs is the number of checkpoints time the checkpoint frequency (10)", 
+		type=int, default=None)
+	model.add_argument("-r",	   "--restore", help="load from specified checkpoint instead of training from scratch\n" +
+													 "when -1, gets the last one if found (higher number)",
+		nargs="?", default="", const="-1")
+
+	heur = parser.add_argument_group(title="heuristic features parameters")
+
+	heur.add_argument("-f",		"--heuristics", help="heuristic features (lmc, hadd, hmax)\n" +
+													 "if unspecified, it's inferred from the model name",
+		nargs="*", default=[])
+	heur.add_argument("-x",		 "--n_samples", help="number of successor state samples (for state heuristic features)",
+		type=int, default=0)
+	heur.add_argument(			 	  "--norm", help="normalization",
+		type=int, default=0)
+
 	args = parser.parse_args()
 	return args
 

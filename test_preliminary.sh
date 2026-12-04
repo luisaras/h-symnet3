@@ -4,6 +4,8 @@
 
 # Deterministic Exploding Blocksworld (debug)
 
+./prepare.py triangle_tireworld --parse --plan --heuristics -s ippc2
+
 ## Train
 ./run.py triangle_tireworld -s ippc2 -t 20 # Baseline
 ./run.py triangle_tireworld -s ippc2 -t 20 -m lmc # State only 

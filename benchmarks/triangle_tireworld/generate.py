@@ -5,7 +5,7 @@ import random
 
 rng = random.Random()
 
-PARAMS = "n_locations prob horizon"
+PARAMS = "n_rows prob horizon"
 
 # Rewards (kept equal to the RDDL domain: +100 for reaching the goal, -1 per step)
 GOAL_REWARD = 100
@@ -32,12 +32,6 @@ STEP_COST = 1
 # the apex (length 2(k-1)); every location on it holds a spare tire, so it can
 # always be completed. This is the "probabilistically interesting" structure
 # of the triangle tireworld.
-
-def triangle_side(n_locations):
-    """Return k such that k(k+1)/2 == n_locations, or None."""
-    k = int(round(((8 * n_locations + 1) ** 0.5 - 1) / 2))
-    return k if k * (k + 1) // 2 == n_locations else None
-
 
 def loc(r, c):
     return "l-%d-%d" % (r, c)
@@ -157,10 +151,9 @@ def build_ppddl_problem(instance_name, locations, roads, start, goal, spares):
     return "\n".join(lines) + "\n"
 
 
-def build_instances(instance_name, n_locations, prob, horizon):
-    n_locations, prob, horizon = int(n_locations), float(prob), int(horizon)
-    k = triangle_side(n_locations)
-    locations, roads, start, goal, spares = build_topology(k)
+def build_instances(instance_name, n_rows, prob, horizon):
+    n_rows, prob, horizon = int(n_rows), float(prob), int(horizon)
+    locations, roads, start, goal, spares = build_topology(n_rows)
 
     rddl = build_rddl(instance_name, locations, roads, start, goal, spares, prob, horizon)
     ppddl_domain = build_ppddl_domain(instance_name, prob)
@@ -188,12 +181,9 @@ def create_instances(rddl_dir, instance_name, *args):
 
 
 def validate_args(dataset: str, args):
-    instance_name = args[1]
-    n_locations = int(args[2])
-    if triangle_side(n_locations) is None or n_locations < 3:
-        valid = [k * (k + 1) // 2 for k in range(2, 20)]
-        print("n_locations must be a triangular number k(k+1)/2 with k >= 2 "
-                         "(%s, ...), got %s" % (", ".join(map(str, valid)), n_locations))
+    n_rows = int(args[2])
+    if n_rows < 2: 
+        print(f"Number of rows should be >= 2, got {n_rows}")
         return False
     return True
 

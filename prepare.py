@@ -41,13 +41,14 @@ def parse_arguments():
 		action="store_true")
 	parser.add_argument("-i", "--ins", help="first and last instances", 
 		nargs=2, type=int, default=[1, 2300])
-	parser.add_argument("-s", "--setting",  help='"debug": for quick sanity tests (uses debug instances)\n' +
-												 '"local": for local tests (uses fewer instances)' +
-												 '"lr": long-range instances' +
-												 '"ippc": ippc instances' +
-												 '"det": deterministic instances',
-		default="",
-		choices=["debug", "ippc1", "ippc2", "ippc3", "det2", "det3", "lr", "extra", ""])
+	parser.add_argument("-s",	   "--setting", help="instance set\n" +
+													 '"debug": for quick sanity tests (uses debug instances)\n' +
+													 'ippc: ippc instances\n' +
+													 'det: deterministic instances\n' +
+													 'lr: long-range instances\n' +
+													 'suffix 1, 2, or 3: dataset size',
+		default="ippc2",
+		choices=["debug", "ippc1", "ippc2", "ippc3", "det2", "det3", "lr", "extra"])
 	parser.add_argument("--verbose", help="print more stuff",
 		action="store_true")
 	parser.add_argument("--no_venv",       help="run locally instead of using the symnet venv",
@@ -56,7 +57,7 @@ def parse_arguments():
 	args.run_all = not (args.generate or args.parse or args.plan or args.heuristics or args.datasets)
 	return args
 
-
+# Generate new instances in RDDL and PPDDL
 def generate_instances(first_inst, last_inst, domains, setting, skip=False, verbose=False):
 	print("Generating RDDL instances...")
 	generator = Generator(None, verbose=True)
@@ -83,7 +84,7 @@ def generate_instances(first_inst, last_inst, domains, setting, skip=False, verb
 		generate(i[1], i[2], setting + "-val")
 		generate(i[2], i[3], setting + "-test")
 
-
+# Parse (old PROST task parser + rddlsim DBN generator)
 def preprocess_rddl(first_inst, last_inst, domains, skip=False, verbose=False):
 	print("Generating DBN files...")
 	cmd = ["python3", "-u", "parse_instances.py"] + domains
@@ -92,7 +93,7 @@ def preprocess_rddl(first_inst, last_inst, domains, skip=False, verbose=False):
 		cmd += ["--skip"]
 	run_symnet3_env(cmd)
 
-
+# Plan (PROST)
 def generate_trajectories(first_inst, last_inst, domains, skip=False, verbose=False):
 	os.makedirs("data/logs", exist_ok=True)
 	cmd = ["python3", "-u", "prost/run_prost.py"] + domains
@@ -105,6 +106,7 @@ def generate_trajectories(first_inst, last_inst, domains, skip=False, verbose=Fa
 	run_symnet3_env(cmd)
 	build_datasets(first_inst, last_inst, domains)
 
+# Datasets (from PROST trajectories)
 def build_datasets(first_inst, last_inst, domains):
 	for d in domains:
 		prost_log = "data/logs/" + d
@@ -112,7 +114,7 @@ def build_datasets(first_inst, last_inst, domains):
 		os.makedirs(save_folder, exist_ok=True)
 		create_dataset(d, first_inst, last_inst, prost_log, save_folder)
 
-
+# Heuristics (SSiPP)
 def precompute_heuristics(first_inst, last_inst, domains, skip=False, verbose=False):
 	for d in domains:
 		save_folder = os.path.join("data", "heuristics", d)
@@ -140,7 +142,7 @@ if __name__ == "__main__":
 			domains = EXTRA
 		elif "det" in setting:
 			domains = DET
-		else: # debug or local
+		else: # debug
 			domains = TEST
 
 	first_inst = args.ins[0]

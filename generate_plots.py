@@ -8,25 +8,30 @@ import matplotlib.pyplot as plt
 
 plt.rcParams.update({'svg.fonttype': 'none'})  # keep text as text in SVG
 
-METHODS = {"standard": "Baseline", 
-	"lmc": "w/ LM-Cut (state ony)", 
-	"lmc-x1": "w/ LM-Cut (N=5)",
-	"lmc-x5": "w/ LM-Cut (N=5)",
-	"lmca": "w/ LM-Cut (ASNet)",
-	#"lmc-x10": "LM-Cut (N=10)",
-	#"lmc-norm0": "LM-Cut (H-norm)", 
-	#"lmc-norm1": "LM-Cut (norm)"
+METHOD_NAMES = {"standard": "Baseline", 
+	"lmc": "w/ LMC (state ony)", 
+	"lmc-x1": "w/ LMC (N=5)",
+	"lmc-x5": "w/ LMC (N=5)",
+	"lmca": "w/ LMC (ASNet)",
+	"lmc-x10": "w/ LMC (N=10)",
+	"lmc-norm0": "w/ LMC (H-norm)", 
+	"lmc-norm1": "w/ LMC (norm)"
 }
-DOMAINS = {
+DOMAIN_NAMES = {
+	"navigation_debug": "Navigation", 
 	"navigation_ippc1": "Nav (small)", 
 	"navigation_ippc2": "Nav (medium)", 
-	"navigation_det2": "Det Nav (medium)", 
-	"navigation_debug": "Navigation", 
-	"sysadmin": "SysAdmin",
-	"academic_advising": "Academic Advising",
-	"ex_blocksworld_debug": "Ex. BlocksWorld",
+	"navigation_det2": "Det. Nav (medium)", 
+	"ex_blocksworld_debug": "Blockworld",
+	"ex_blocksworld_ippc1": "Ex. BW (small)",
+	"ex_blocksworld_ippc2": "Ex. BW (medium)",
+	"ex_blocksworld_det2": "BW (medium)",
 	"triangle_tireworld_debug": "Triangle Tireworld", 
-	"triangle_tireworld_ippc2": "TT (medium)", 
+	"triangle_tireworld_ippc1": "TTW (small)", 
+	"triangle_tireworld_ippc2": "TTW (medium)", 
+	# Oter
+	"sysadmin_debug": "SysAdmin",
+	"academic_advising_debug": "Academic Advising",
 }
 
 TEST_INSTANCES = {
@@ -44,8 +49,6 @@ REWARDS_TEMPLATE = "ckpt-{ckpt}_rewards.csv"
 TEST_RESULTS_FILE = "results.csv"
 CKPT_FOLDER = "checkpoints"
 
-EPOCHS = 10 # number of epochs before each evaluation round
-
 def parse_arguments():
 	formatter = lambda prog: argparse.ArgumentDefaultsHelpFormatter(
 		prog, max_help_position=38
@@ -54,30 +57,33 @@ def parse_arguments():
 		description="Generate plots from model training logs",
 		formatter_class=formatter,
 	)
-	parser.add_argument(	     'domains',	help="domain name (navigation, sysadmin...) with setting (debug, ippc2, det2...)",
+	parser.add_argument(	       'domains', help="domain names with setting, e.g. navigation_ippc2 ex_blocksworld_debug",
 		type=str, nargs="*")
-	parser.add_argument('-t',	  '--ckpt',	help="model's checkpoint number",
-		type=int, default=100)
-	parser.add_argument('-r',	  '--root',	help='root folder for output dir and model dir',
+	parser.add_argument('-m',	 '--methods', help="method (model) names, e.g. standard lmc-x5\n"
+												 + "untested methods are just skipped",
+		type=str, nargs="*", default=list(METHOD_NAMES.keys()))
+	parser.add_argument('-t',	  	'--ckpt', help="model's checkpoint number",
+		type=int, default=20)
+	parser.add_argument('-r',	  	'--root', help='root folder for output dir and model dir',
 		type=str, default=ROOT)
-	parser.add_argument('-o',  '--out_dir',	help='output directory for SVGs and CSV',
+	parser.add_argument('-o',	 '--out_dir', help='output directory for SVGs and CSV',
 		type=str, default=OUT_DIR)
-	parser.add_argument('-d',  '--model_dir',help='models directory for CSV logs',
+	parser.add_argument('-d',  '--model_dir', help='models directory for CSV logs',
 		type=str, default=MODEL_DIR)
-	parser.add_argument('-f',   '--format',	help='image format (png, jpg, svg, pdf)',
+	parser.add_argument('-e',	  '--epochs', help='number of epochs before each evaluation round',
+		type=str, default=10)
+	parser.add_argument('-f',	  '--format', help='image format (png, jpg, svg, pdf)',
 		type=str, default="png")
 	args = parser.parse_args()
-	if len(args.domains) == 0:
-		args.domains = DOMAINS.keys()
 	return args
 
-def read_data(input_dir, ckpt, domain):
+def read_data(input_dir, ckpt, domain, methods, epochs):
 	method_dfs = {}
 	max_reward = float("-inf")
 	min_reward = float("inf")
 	max_loss = float("-inf")
 	min_loss = float("inf")
-	for method in METHODS.keys():
+	for method in methods:
 		folder = os.path.join(input_dir, FOLDER_TEMPLATE.format(domain=domain, method=method), CKPT_FOLDER)
 		if not os.path.exists(folder):
 			print("Model not trained: " + folder)
@@ -88,7 +94,7 @@ def read_data(input_dir, ckpt, domain):
 			losses_path = os.path.join(folder, LOSSES_TEMPLATE.format(ckpt=i))
 			rewards_path = os.path.join(folder, REWARDS_TEMPLATE.format(ckpt=i))
 			df_episodes_i = pd.read_csv(rewards_path, delimiter="\t")
-			df_episodes_i["epoch"] = i * EPOCHS
+			df_episodes_i["epoch"] = i * epochs
 			df_losses_i = pd.read_csv(losses_path, delimiter="\t")
 			episodes.append(df_episodes_i)
 			losses.append(df_losses_i)
@@ -110,8 +116,8 @@ def read_data(input_dir, ckpt, domain):
 	return method_dfs, (min_reward, max_reward, min_loss, max_loss)
 
 
-def generate_all_plots(input_dir: str, out_dir: str, ckpt: int, domain: str, ext: str):
-	method_dfs, ylims = read_data(input_dir, ckpt, domain)
+def generate_all_plots(input_dir: str, out_dir: str, ckpt: int, epochs: int, domain: str, methods: list,ext: str):
+	method_dfs, ylims = read_data(input_dir, ckpt, domain, methods)
 	df_avg_episodes_all = []
 	methods = []
 	for (method, (df_episodes, df_losses, df_test)) in method_dfs.items():
@@ -191,10 +197,10 @@ def plot_combined_learning_curve(out_dir: str, df_avg_episodes_all: list, domain
 	ax.set_ylabel('Average Cumulative Reward')
 	ax.set_ylim(ylims[0], ylims[1])
 	for method, df_avg_episodes in df_avg_episodes_all:
-		label = METHODS[method]
+		label = METHOD_NAMES[method]
 		ax.plot(df_avg_episodes["epoch"], df_avg_episodes["reward"], linewidth=1.5, label=label)
 
-	ax.set_title(f'{DOMAINS[domain]} - All Methods')
+	ax.set_title(f'{DOMAIN_NAMES[domain]} - All Methods')
 	ax.grid(True, linestyle=':', linewidth=0.5)
 	ax.legend(loc='best')
 
@@ -229,8 +235,8 @@ def plot_learning_curve(out_dir: str, df_avg_episodes, df_avg_losses, method: st
 	ax.set_ylim(ylims[2], ylims[3])
 	ax.plot(df_avg_losses["epoch"], df_avg_losses["loss"], alpha=0.5, linewidth=1, color=color)
 
-	label = METHODS[method]
-	ax.set_title(f'{label} - {DOMAINS[domain]}')
+	label = METHOD_NAMES[method]
+	ax.set_title(f'{label} - {DOMAIN_NAMES[domain]}')
 	ax.grid(True, linestyle=':', linewidth=0.5)
 	#ax.legend(loc='best')
 
@@ -300,4 +306,4 @@ if __name__ == '__main__':
 	input_dir = os.path.join(args.root, args.model_dir)
 	output_dir = os.path.join(args.root, args.out_dir)
 	for domain in args.domains:
-		generate_all_plots(input_dir, output_dir, args.ckpt, domain, args.format)
+		generate_all_plots(input_dir, output_dir, args.ckpt, args.epochs, domain, args.methods, args.format)
