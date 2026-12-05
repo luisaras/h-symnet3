@@ -3,10 +3,11 @@ import numpy as np
 from datetime import datetime
 
 from heuristics import setup_planner_wrappers, get_planner_wrapper
-from multi_train.rddl import simulators
-from multi_train.networks.symnet3 import InstanceGraph, GraphEnv
-from . import my_config
-from . import symnet3_config
+from rddl import simulators
+from networks.symnet3 import symnet3_config
+from networks.symnet3.instance_graph import InstanceGraph
+from networks.symnet3.graph_env import GraphEnv
+from supervised import my_config
 
 def load_config_mods(file, module):
 	with open(file, "r") as f:

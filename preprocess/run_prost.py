@@ -4,11 +4,6 @@ import sys, os, argparse, copy
 import logging, traceback
 from concurrent.futures import ProcessPoolExecutor, as_completed
 
-curr_dir_path = os.path.dirname(os.path.realpath(__file__))
-root_path = os.path.abspath(os.path.join(curr_dir_path, ".."))
-if root_path not in sys.path:
-	sys.path = [root_path] + sys.path
-
 from prost import run_new_server, run_new_server_single
 
 def parse_arguments():

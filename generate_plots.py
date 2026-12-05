@@ -117,7 +117,7 @@ def read_data(input_dir, ckpt, domain, methods, epochs):
 
 
 def generate_all_plots(input_dir: str, out_dir: str, ckpt: int, epochs: int, domain: str, methods: list,ext: str):
-	method_dfs, ylims = read_data(input_dir, ckpt, domain, methods)
+	method_dfs, ylims = read_data(input_dir, ckpt, domain, methods, epochs)
 	df_avg_episodes_all = []
 	methods = []
 	for (method, (df_episodes, df_losses, df_test)) in method_dfs.items():

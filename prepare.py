@@ -7,7 +7,7 @@ from pathlib import Path
 
 from run import run_symnet3_env, get_setting_instances
 from benchmarks.instance_generator import Generator
-from data.dataset_builder import create_dataset
+from preprocess.dataset_builder import create_dataset
 
 IPPC=["academic_advising_ippc", "crossing_traffic", "game_of_life", "navigation", "skill_teaching", "sysadmin", "tamarisk", "traffic", "wildfire"]
 LR=["academic_advising_chain", "academic_advising", "pizza_delivery", "pizza_delivery_grid", "pizza_delivery_windy", "wall", "stochastic_navigation", "stochastic_wall corridor"]
@@ -87,7 +87,7 @@ def generate_instances(first_inst, last_inst, domains, setting, skip=False, verb
 # Parse (old PROST task parser + rddlsim DBN generator)
 def preprocess_rddl(first_inst, last_inst, domains, skip=False, verbose=False):
 	print("Generating DBN files...")
-	cmd = ["python3", "-u", "parse_instances.py"] + domains
+	cmd = ["python3", "-u", "preprocess/parse_instances.py"] + domains
 	cmd += ["-i", str(first_inst), str(last_inst)]
 	if skip:
 		cmd += ["--skip"]
@@ -96,7 +96,7 @@ def preprocess_rddl(first_inst, last_inst, domains, skip=False, verbose=False):
 # Plan (PROST)
 def generate_trajectories(first_inst, last_inst, domains, skip=False, verbose=False):
 	os.makedirs("data/logs", exist_ok=True)
-	cmd = ["python3", "-u", "prost/run_prost.py"] + domains
+	cmd = ["python3", "-u", "preprocess/run_prost.py"] + domains
 	cmd += ["-i", str(first_inst), str(last_inst)]
 	cmd += ["-d", "benchmarks/{domain}/rddl"]
 	cmd += ["-l", "data/logs/{domain}"]
@@ -120,7 +120,7 @@ def precompute_heuristics(first_inst, last_inst, domains, skip=False, verbose=Fa
 		save_folder = os.path.join("data", "heuristics", d)
 		os.makedirs("data/heuristics/" + d, exist_ok=True)
 		print("Computing heuristics for " + d + "...")
-		cmd = ["python3", "-u", "heuristics/compute_heuristics.py", d, "", "-a", "-f", "lmca", "lmc"]
+		cmd = ["python3", "-u", "preprocess/compute_heuristics.py", d, "", "-a", "-f", "lmca", "lmc"]
 		for i in range(first_inst, last_inst+1):
 			if skip and os.path.exists(os.path.join(save_folder, f"{i}.csv")):
 				print(f"Skipped instance {i}")

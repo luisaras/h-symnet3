@@ -9,7 +9,7 @@ from functools import partial
 from copy import deepcopy
 from tabulate import tabulate
 
-from multi_train.rddl import InstanceParser 
+from rddl import InstanceParser 
 
 class InstanceGraph(InstanceParser):
     def __init__(self, domain="navigation", instance="1", benchmark_folder="",

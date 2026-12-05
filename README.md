@@ -20,6 +20,8 @@ Use script ``./run.py`` to train and test models.
 
 Optionally, use ``./generate_plots.py`` to create plots and tables to compare results. 
 
+You can also edit ``supervised/my_config.py`` manually then run ``python -m supervised.train`` or ``python -m supervised.test`` from within the ``multi_train`` folder.  
+
 If you need to run any additional script "$1" manually, use ``./run_pyscript $1`` (for Python modules) or one of the following commands:
 
 ### For WSL:

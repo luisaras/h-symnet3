@@ -4,7 +4,7 @@ import pandas as pd
 import tensorflow as tf
 from tqdm import tqdm
 
-from . import my_config
+from supervised import my_config
 
 class SupervisedDataset():
 	def __init__(self, envs, batch_size):

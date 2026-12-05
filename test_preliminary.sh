@@ -4,22 +4,22 @@
 
 # Deterministic Exploding Blocksworld (debug)
 
-./prepare.py triangle_tireworld --parse --plan --heuristics -s ippc2
+#./prepare.py triangle_tireworld --generate --plan --parse --heuristics -s debug
 
 ## Train
-./run.py triangle_tireworld -s ippc2 -t 20 # Baseline
-./run.py triangle_tireworld -s ippc2 -t 20 -m lmc # State only 
-#./run.py triangle_tireworld -s ippc2 -t 20 -m lmc -x 1 # 1 Sample
-./run.py triangle_tireworld -s ippc2 -t 20 -m lmc -x 5 # 5 Samples
-./run.py triangle_tireworld -s ippc2 -t 20 -m lmca
+./run.py triangle_tireworld -s debug -t 20 # Baseline
+./run.py triangle_tireworld -s debug -t 20 -m lmc # State only 
+#./run.py triangle_tireworld -s debug -t 20 -m lmc -x 1 # 1 Sample
+./run.py triangle_tireworld -s debug -t 20 -m lmc -x 5 # 5 Samples
+./run.py triangle_tireworld -s debug -t 20 -m lmca
 ## Test
-./run.py triangle_tireworld -s ippc2 -r 20 # Baseline
-./run.py triangle_tireworld -s ippc2 -r 20 -m lmc # State only 
-#./run.py triangle_tireworld -s ippc2 -r 20 -m lmc -x 1 # 1 Sample
-./run.py triangle_tireworld -s ippc2 -r 20 -m lmc -x 5 # 5 Samples
-./run.py triangle_tireworld -s ippc2 -r 20 -m lmca
+./run.py triangle_tireworld -s debug -r 20 # Baseline
+./run.py triangle_tireworld -s debug -r 20 -m lmc # State only 
+#./run.py triangle_tireworld -s debug -r 20 -m lmc -x 1 # 1 Sample
+./run.py triangle_tireworld -s debug -r 20 -m lmc -x 5 # 5 Samples
+./run.py triangle_tireworld -s debug -r 20 -m lmca
 ## Print
-./generate_plots.py triangle_tireworld_ippc2 -t 20
+./generate_plots.py triangle_tireworld_debug -t 20
 
 # Exploding Blocksworld
 

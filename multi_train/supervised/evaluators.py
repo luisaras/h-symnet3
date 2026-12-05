@@ -1,19 +1,8 @@
 import sys
-from multi_train.evaluator import Evaluator
-from multi_train.networks.symnet3 import ModelFactory, PolicyNetworkMonitor
-from . import my_config, symnet3_config, helper
-
-def get_net_args(graph):
-	args = {}
-	args["general_params"] = symnet3_config.general_params
-	args["se_params"] = symnet3_config.se_params
-	args["se_params"]["num_se"] = graph.get_num_adjacency_list()
-	args["se_params"]["num_edge_types"] = graph.get_num_edge_types()
-	args["ad_params"] = symnet3_config.ad_params
-	args["ad_params"]["num_action_templates"] = graph.get_num_action_templates()
-	args["ge_params"] = symnet3_config.ge_params
-	args["tm_params"] = symnet3_config.tm_params
-	return args
+from evaluator import Evaluator
+from networks.symnet3 import ModelFactory
+from networks.symnet3.policy_network_monitor import PolicyNetworkMonitor
+from supervised import my_config, helper
 
 class TrainEvaluator(Evaluator):
 
@@ -50,7 +39,7 @@ class TrainEvaluator(Evaluator):
 		import tensorflow as tf
 		policynet_optim = tf.keras.optimizers.Adam(learning_rate=my_config.lr)
 		#policynet_optim = tf.keras.optimizers.RMSprop(learning_rate=my_config.lr, rho=0.99, momentum=0.0, epsilon=1e-6)
-		model_factory = ModelFactory(get_net_args(env.instance_parser), policynet_optim=policynet_optim)
+		model_factory = ModelFactory(env.instance_parser, policynet_optim=policynet_optim)
 		# Init network
 		network = model_factory.create_network()
 		network.init_network(env)

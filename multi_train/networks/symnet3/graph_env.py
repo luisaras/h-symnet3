@@ -3,7 +3,7 @@ import numpy as np
 import tensorflow as tf
 import networkx as nx
 
-from multi_train.rddl import Env
+from rddl import Env
 
 class GraphEnv(Env):
 	def __init__(self, simulator, graph, planner_wrapper=None, 

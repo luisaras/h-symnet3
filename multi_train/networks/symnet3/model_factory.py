@@ -1,13 +1,25 @@
 import os, sys
 from itertools import count
 
-from .symnet3 import SymNet3
+from . import SymNet3, symnet3_config
 
 symnet3_args = {"general_params", "se_params", "ad_params", "ge_params", "tm_params"}
 
+def get_net_args(graph):
+	args = {}
+	args["general_params"] = symnet3_config.general_params
+	args["se_params"] = symnet3_config.se_params
+	args["se_params"]["num_se"] = graph.get_num_adjacency_list()
+	args["se_params"]["num_edge_types"] = graph.get_num_edge_types()
+	args["ad_params"] = symnet3_config.ad_params
+	args["ad_params"]["num_action_templates"] = graph.get_num_action_templates()
+	args["ge_params"] = symnet3_config.ge_params
+	args["tm_params"] = symnet3_config.tm_params
+	return args
+
 class ModelFactory:
-	def __init__(self, args, policynet_optim):
-		self.args = args
+	def __init__(self, graph, policynet_optim):
+		self.args = get_net_args(graph)
 		self.global_counter = count()
 		self.policynet_optim = policynet_optim
 

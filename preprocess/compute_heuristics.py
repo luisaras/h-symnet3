@@ -8,8 +8,9 @@ root_path = os.path.abspath(os.path.join(curr_dir_path, ".."))
 if root_path not in sys.path:
 	sys.path = [root_path] + sys.path
 
-from heuristics import *
 from multi_train.rddl import InstanceParser
+from multi_train.heuristics import planner_wrapper as pw
+from multi_train.heuristics import SSiPPInterface, split_heuristic_names
 
 def parse_arguments():
 	parser = argparse.ArgumentParser()
@@ -24,6 +25,37 @@ def parse_arguments():
 	parser.add_argument("-a", "--append", help="load already precomputed heuristics",
 		action="store_true")
 	return parser.parse_args()
+
+def extend_dataset(dataset, new_items):
+	for k, v in new_items.items():
+		dataset[k].update(v)
+
+def compute_all_heuristics(states, planner, index_map, h_names) -> dict:
+	results = dict()
+	for s in states:
+		if s in results:
+			continue
+		atoms = pw.prost2ssipp_state(s, index_map)
+		print("Heuristics for state: " + str(atoms))
+		h_state = planner.compute_state_heuristics(atoms)
+		if h_state is None:
+			print("Failed to compute state heuristics")
+			continue
+		h_actions = planner.compute_action_heuristics(atoms)
+		if h_actions is None:
+			print("Failed to compute action heuristics")
+			continue
+		results[s] = {name: h for name, h in zip(h_names, h_state + pw.flatten_3d(h_actions))}
+	return results
+
+def read_prost_states(file):
+	states = []
+	with open(file, "r") as f:
+		for line in f:
+			row = line.split(":")
+			states.append(row[1])
+	return states
+
 
 if __name__ == '__main__':
 	args = parse_arguments()
@@ -46,22 +78,22 @@ if __name__ == '__main__':
 		print("Parsing " + problem + "...", flush=True)
 		instance_parser = InstanceParser(args.domain, args.instance,
 			benchmark_folder=os.path.abspath(args.benchmark))
-		actions = [symnet2ssipp_action(a) for a in instance_parser.num_to_action]
+		actions = [pw.symnet2ssipp_action(a) for a in instance_parser.num_to_action]
 		index_map = instance_parser.num_to_state
 		states = read_prost_states(data_file)
-		#planner_exts = get_planner_wrapper(ppddl_file, problem, state_heuristics, action_heuristics, instance_parser).server.service
+		#planner = get_planner_wrapper(ppddl_file, problem, state_heuristics, action_heuristics, instance_parser).server.service
 
-	planner_exts = SSiPPInterface([ppddl_file], problem, state_heuristics, action_heuristics, actions)
+	planner = SSiPPInterface([ppddl_file], problem, state_heuristics, action_heuristics, actions)
 	print("Computing heuristics for " + problem + "...", flush=True)
-	results = compute_all_heuristics(states, planner_exts, index_map, state_heuristics, action_heuristics)	
+	results = compute_all_heuristics(states, planner, index_map, state_heuristics + action_heuristics)	
 	if args.append:
 		if not os.path.exists(save_file):
 			print("No cache file: " + save_file)
 		else:
 			try:
-				dataset = read_heuristic_values(save_file)
+				dataset = pw.read_heuristic_values(save_file)
 				extend_dataset(results, dataset)
 			except:
 				print("Couldn't read cache: " + save_file)
 	# Write results
-	write_heuristic_values(save_file, results)
+	pw.write_heuristic_values(save_file, results)

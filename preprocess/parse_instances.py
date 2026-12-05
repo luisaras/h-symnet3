@@ -1,6 +1,10 @@
+#!/usr/bin/env python3
+# =============================================================================
 import sys, os, shutil, argparse, subprocess
 import logging, traceback
 from concurrent.futures import ProcessPoolExecutor, as_completed
+
+root_path = os.path.dirname(os.path.realpath(__file__))
 
 def parse_arguments():
 	formatter = lambda prog: argparse.ArgumentDefaultsHelpFormatter(
@@ -57,7 +61,7 @@ def generate_dot(instance, rddl, out_file):
 
 def parse_rddl(instance, rddls, temp_folder, out_file):
 	print(f"Starting rddl-parser for {instance}...", flush=True)
-	cmd = ["./prost/rddl-parser"] + rddls + [temp_folder]
+	cmd = [root_path + "/prost/rddl-parser"] + rddls + [temp_folder]
 	try:
 		result = subprocess.run(cmd, capture_output=True, text=True)
 		if os.path.exists(f"{temp_folder}/{instance}"):
@@ -74,9 +78,9 @@ def parse_rddl(instance, rddls, temp_folder, out_file):
 
 def parse_instance(domain, i, skip=False, dot=True, prost=True):
 	pwd = os.environ.get('PWD', os.getcwd())
-	instance=f"{domain}_inst_mdp__{i}"
 	domain_folder=f"{pwd}/benchmarks/{domain}"
 	domain_rddl=f"{domain_folder}/rddl/{domain}_mdp.rddl"
+	instance=f"{domain}_inst_mdp__{i}"
 	instance_rddl=f"{domain_folder}/rddl/{instance}.rddl"
 	instance_dbn=f"{domain_folder}/dbn/{instance}.dot"
 	instance_parsed=f"{domain_folder}/parsed/{instance}"

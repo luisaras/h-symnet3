@@ -15,7 +15,12 @@ def parse_arguments():
 	)
 	parser.add_argument("domain",				help="domain name",
 		choices=["navigation", "ex_blocksworld", "triangle_tireworld"])
-	parser.add_argument("-s",	   "--setting", help="instance set\n" +
+	parser.add_argument("--no_venv",       		help="run locally instead of using the symnet venv",
+		action="store_true")
+
+	benchmark = parser.add_argument_group(title="benchmark settings")
+
+	benchmark.add_argument("-s",	   "--setting", help="instance set\n" +
 													 '"debug": for quick sanity tests (uses debug instances)\n' +
 													 'ippc: ippc instances\n' +
 													 'det: deterministic instances\n' +
@@ -23,8 +28,8 @@ def parse_arguments():
 													 'suffix 1, 2, or 3: dataset size',
 		default="ippc2",
 		choices=["debug", "ippc1", "ippc2", "ippc3", "det2", "det3", "lr", "extra"])
-	parser.add_argument("--no_venv",       		help="run locally instead of using the symnet venv",
-		action="store_true")
+	benchmark.add_argument("-b", "--base_dir", help="root dir for benchmark/data folders",
+		default=".")
 
 	model = parser.add_argument_group(title="model training/testing parameters")
 
@@ -153,14 +158,21 @@ if __name__ == "__main__":
 
 	if args.n_samples >= 1:
 		args.model += "-x" + str(args.n_samples)
-
-	py_dir = os.path.join("multi_train", "supervised")
-	config_file = "temp_config.py"
 	
-	with open(os.path.join(py_dir, config_file), "w") as file:
+	model_dir = os.path.abspath(os.path.join("multi_train", "supervised", args.model_dir))
+	base_dir = os.path.abspath(args.base_dir)
+	benchmark_dir = os.path.join(base_dir, "benchmarks")
+	trajectory_dir = os.path.join(base_dir, "data", "datasets")
+	heuristics_dir = os.path.join(base_dir, "data", "heuristics")
+
+	config_file = os.path.join("supervised", "temp_config.py")
+	with open(os.path.join("multi_train", config_file), "w") as file:
 		file.write(f"domain = '{args.domain}'\n")
 		file.write(f"setting = '{args.setting}'\n")
-		file.write(f"model_dir = '{args.model_dir}'\n")
+		file.write(f"model_dir = '{model_dir}'\n")
+		file.write(f"benchmark_folder = '{benchmark_dir}'\n")
+		file.write(f"trajectory_dataset_folder = '{trajectory_dir}'\n")
+		file.write(f"heuristics_dataset_folder = '{heuristics_dir}'\n")
 		if args.train:
 			file.write(f"test_instance = ','.join([str(i) for i in {val_instances}])\n")
 			file.write(f"train_instance = ','.join([str(i) for i in {train_instances}])\n")
@@ -194,9 +206,9 @@ if __name__ == "__main__":
 		file.write(f"heuristic_samples = {args.n_samples}\n")
 		file.write(f"num_threads = {args.n_workers}\n")
 
-	script_file = "train.py" if args.train else "test.py"
-	cmd = ["python3", script_file, config_file]
+	script_file = "train" if args.train else "test"
+	cmd = ["python3", "-m", f"supervised.{script_file}", config_file]
 	if args.no_venv: 
-		print(" ".join(["cd", py_dir, ";"] + cmd))
+		print(" ".join(["cd", "multi_train", ";"] + cmd))
 	else:
-		run_symnet3_env(cmd, py_dir)
+		run_symnet3_env(cmd, "multi_train")

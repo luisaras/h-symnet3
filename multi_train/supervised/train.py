@@ -1,21 +1,23 @@
-#!/usr/bin/env python3
-# =============================================================================
 import sys, os, time, random
 import numpy as np
 import tensorflow as tf
 
-curr_dir_path = os.path.dirname(os.path.realpath(__file__))
-parent_dir_path = os.path.abspath(os.path.join(curr_dir_path,"..",".."))
-if parent_dir_path not in sys.path:
-    sys.path = [parent_dir_path] + sys.path
-
-from multi_train.supervised import *
+from supervised.supervised_dataset import SupervisedDataset
+from supervised.evaluators import TrainEvaluator
+from supervised import helper, my_config
 
 # Performs one network update from the given batch (x, y). 
 # Returns two values the policy loss and the aux loss (None if not enabled).
 # @tf.function
-def train_step(network, x, y, env, loss_fn, optimizer, multiplier=0.0):
+def train_step(network, x, y, env, step, loss_fn, optimizer):
     if my_config.add_aux_loss:
+        if my_config.decay_aux_loss:
+            if step < 2000:
+                kl_multiplier = 0.1
+            elif 2000 <= step < 3000:
+                kl_multiplier = 0.1 * (3000 - step) / 1000
+        else:
+            kl_multiplier = 0.1
         with tf.GradientTape() as policynet_tape:
             policynet_pred, dist_attn_coef = network.policy_prediction(x, env, return_attn_coef=True, training=True)
             policynet_loss = tf.keras.losses.BinaryCrossentropy(from_logits=False)(y, policynet_pred)
@@ -29,17 +31,17 @@ def train_step(network, x, y, env, loss_fn, optimizer, multiplier=0.0):
             attn_coef1 = dist_attn_coef[:,random_node,:,random_heads[1]] # shape-> BXN
 
             aux_loss = tf.keras.losses.KLDivergence(reduction=tf.keras.losses.Reduction.SUM_OVER_BATCH_SIZE)(attn_coef0, attn_coef1)
-            total_loss = policynet_loss - multiplier * aux_loss
+            total_loss = policynet_loss - kl_multiplier * aux_loss
 
         grads_of_policynet = policynet_tape.gradient(total_loss, network.trainable_variables)
         grads_of_policynet = tf.clip_by_global_norm(grads_of_policynet, my_config.grad_clip_value)
 
         optimizer.apply_gradients(zip(grads_of_policynet[0], network.trainable_variables))
-        return float(policynet_loss), float(aux_loss)
+        return float(policynet_loss), (float(aux_loss), kl_multiplier)
 
     else:
         with tf.GradientTape() as policynet_tape:
-            policynet_pred = network.policy_prediction(x, env)
+            policynet_pred = network.policy_prediction(x, env, training=True)
             policynet_loss = loss_fn(y, policynet_pred)
         grads_of_policynet = policynet_tape.gradient(policynet_loss, network.trainable_variables)
         grads_of_policynet = tf.clip_by_global_norm(grads_of_policynet, my_config.grad_clip_value)
@@ -47,9 +49,15 @@ def train_step(network, x, y, env, loss_fn, optimizer, multiplier=0.0):
         optimizer.apply_gradients(zip(grads_of_policynet[0], network.trainable_variables))
         return float(policynet_loss), None
 
+def print_progress(ins, steps, loss, aux):
+    if my_config.add_aux_loss:
+        print("Instance %s \t| Total steps: %d | Imitation loss: %.4f | KL loss: %.4f | KL multiplier: %.4f" % (ins, steps, loss, aux[0], aux[1]))
+    else:
+        print("Instance %s \t| Total steps: %d | Imitation loss: %.4f" % (ins, steps, loss))
+
 # Trains for the given number of epochs.
 # Each epoch uses the entire dataset of each instance to perform updates.
-def train(model_dir, ckpt_dir, log_file=None):
+def train_loop(model_dir, ckpt_dir, log_file=None):
     tf.compat.v1.logging.set_verbosity(tf.compat.v1.logging.ERROR)
     tf.keras.backend.set_floatx('float64')
 
@@ -84,7 +92,7 @@ def train(model_dir, ckpt_dir, log_file=None):
     policy_monitor = evaluator.create_policy_monitor(helper.make_envs(val_instances), network)
     print("Created policy monitor.")
 
-    evaluator.validate(policy_monitor)
+    #evaluator.validate(policy_monitor)
 
     # SUPERVISED TRAINING STARTS
     # Training dataset
@@ -94,7 +102,6 @@ def train(model_dir, ckpt_dir, log_file=None):
 
     # Loss Function
     loss_fn = tf.keras.losses.BinaryCrossentropy(from_logits=False)
-    grad_clip_value = my_config.grad_clip_value
     best_val_reward = -float('inf')
     best_ckpt = ""
     ckpt_log = []
@@ -120,31 +127,16 @@ def train(model_dir, ckpt_dir, log_file=None):
                     y = actions[cur_loc:]
                     cur_loc = total_size+1
 
-                kl_multiplier = 0
-                if my_config.add_aux_loss:
-                    if my_config.decay_aux_loss:
-                        if step < 2000:
-                            kl_multiplier = 0.1
-                        elif 2000 <= step < 3000:
-                            kl_multiplier = 0.1 * (3000 - step) / 1000
-                    else:
-                        kl_multiplier = 0.1
-
                 start_time = time.time()
                 # Each batch_size samples, do an update
-                loss_value, aux_value = train_step(network, x, y, env,
+                loss_value, aux_values = train_step(network, x, y, env,
+                    step=step,
                     loss_fn=loss_fn,
-                    optimizer=model_factory.policynet_optim,
-                    multiplier=kl_multiplier)
+                    optimizer=model_factory.policynet_optim)
                 ckpt_log.append((epoch, ins, time.time() - start_time, loss_value))
                 step += 1
                 network.trained_steps.assign(step)
-
-            if my_config.add_aux_loss:
-                print("Instance %s \t| Total steps: %d | Imitation loss: %.4f | KL loss: %.4f | KL multiplier: %.4f" % (ins, step-1, loss_value, aux_value, multiplier))
-            else:
-                print("Instance %s \t| Total steps: %d | Imitation loss: %.4f" % (ins, step-1, loss_value))
-        
+            print_progress(ins, step-1, loss_value, aux_values)
 
         # Validation
         if (epoch % my_config.ckpt_freq) == my_config.ckpt_freq-1:
@@ -174,7 +166,8 @@ def train(model_dir, ckpt_dir, log_file=None):
     for env in train_envs + policy_monitor.envs:
         env.close()
 
-def main(config_file):
+
+def train(config_file):
     helper.load_config(config_file)
     model_dir, ckpt_dir, log_file = helper.get_model_dir(config_file, create=True)
     if my_config.restore_config:
@@ -182,8 +175,8 @@ def main(config_file):
     #print("Domain: ", my_config.domain)
     #print("Model dir: ", my_config.model_dir)
     #print(my_config.train_instance, my_config.test_instance)
-    train(model_dir, ckpt_dir, log_file)
+    train_loop(model_dir, ckpt_dir, log_file)
 
 if __name__ == '__main__':
     config_file = sys.argv[1] if len(sys.argv) > 1 else None
-    main(config_file)
+    train(config_file)

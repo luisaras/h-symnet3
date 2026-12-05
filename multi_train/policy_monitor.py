@@ -2,7 +2,7 @@ import os, time, math
 import numpy as np
 from tqdm import tqdm
 
-from multi_train.rddl import make_domain_printer
+from rddl import make_domain_printer
 
 class PolicyMonitor(object):
 	def __init__(self, envs, domain, verbose=False):

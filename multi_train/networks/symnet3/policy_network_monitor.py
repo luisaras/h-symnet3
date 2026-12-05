@@ -2,7 +2,7 @@ import os, time, math
 import numpy as np
 from tqdm import tqdm
 
-from multi_train.policy_monitor import PolicyMonitor
+from policy_monitor import PolicyMonitor
 
 class PolicyNetworkMonitor(PolicyMonitor):
 	def __init__(self, envs, network, domain, verbose=False):

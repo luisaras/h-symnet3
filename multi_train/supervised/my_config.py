@@ -20,7 +20,7 @@ academic_advising(EAcad), navigation(DNav), corridor(StNav), recon(SRecon), pizz
 
 setting = "ippc" # "mini", "debug", "ippc" or "lr" to select specific instances
 domain = "navigation" # Domain to be tested on
-benchmark_folder = "../../benchmarks/"
+benchmark_folder = "../benchmarks/"
 
 # Test/Validation settings
 num_validation_episodes = 5 # Validation episodes for each epoch
@@ -29,8 +29,8 @@ truncate_episodes = False
 num_threads = 4 # Number of threads to parallelize testing
 
 # Dataset settings
-trajectory_dataset_folder = "../../data/datasets/"
-heuristics_dataset_folder = "../../data/heuristics/"
+trajectory_dataset_folder = "../data/datasets/"
+heuristics_dataset_folder = "../data/heuristics/"
 max_transitions_per_instance = 300
 last_in_dataset = False # Setting to true might lead to better results since PROST learns while executing
 
